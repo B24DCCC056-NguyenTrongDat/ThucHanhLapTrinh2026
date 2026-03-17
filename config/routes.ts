@@ -69,10 +69,6 @@ export default [
 		path:'/ThucHanh1',
 		name: 'BT thực hành 1',
 		component:'./TH1/index',
-	},{
-		path:'/ThucHanh2',
-		name:'BT thực hành 2',
-		component:'./TH2/index',
 	},
 	{
 		path: '/notification',
