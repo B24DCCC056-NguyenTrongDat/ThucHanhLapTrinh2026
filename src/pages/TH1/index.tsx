@@ -1,572 +1,885 @@
-import { useState, useMemo } from "react";
+/**
+ * BookEase - Ứng dụng đặt lịch hẹn
+ * Single file TSX - Redux Toolkit + LocalStorage
+ *
+ * Cách chạy:
+ *   npx create-react-app bookease --template typescript
+ *   npm install @reduxjs/toolkit react-redux
+ *   Thay toàn bộ src/App.tsx bằng file này
+ */
 
-// ── Types ──────────────────────────────────────────────
+import React, { useState, useEffect } from "react";
+import { configureStore, createSlice, PayloadAction } from "@reduxjs/toolkit";
+import { Provider, useSelector, useDispatch } from "react-redux";
+
+// ─────────────────────────────────────────────
+// TYPES
+// ─────────────────────────────────────────────
 interface Service {
-  id: string; name: string; category: string; price: number; duration: number;
+  id: string; name: string; cat: string; dur: number; price: number;
 }
 interface Employee {
-  id: string; name: string; role: string; maxPerDay: number;
-  schedule: Record<string, { start: string; end: string } | null>;
-  serviceIds: string[];
+  id: string; name: string; avatar: string; role: string; phone: string;
+  max: number; services: string[];
+  schedule: Partial<Record<string, [string, string]>>;
 }
-type Status = "pending" | "confirmed" | "completed" | "cancelled";
 interface Appointment {
-  id: string; customerName: string; customerPhone: string;
-  employeeId: string; serviceId: string; date: string; time: string;
-  status: Status; notes: string;
+  id: string; name: string; phone: string;
+  svcId: string; empId: string; date: string; time: string;
+  status: "pending" | "confirmed" | "completed" | "cancelled";
+  note: string; createdAt: string;
 }
 interface Review {
-  id: string; appointmentId: string; employeeId: string;
-  customerName: string; rating: number; comment: string; reply?: string;
+  id: string; apptId: string; empId: string; svcId: string;
+  customer: string; rating: number; comment: string;
+  reply: string; createdAt: string;
+}
+interface RootState {
+  services: Service[]; employees: Employee[];
+  appointments: Appointment[]; reviews: Review[];
 }
 
-// ── Seed data ──────────────────────────────────────────
-const SEED_SERVICES: Service[] = [
-  { id: "s1", name: "Cắt tóc nam", category: "Tóc", price: 80000, duration: 30 },
-  { id: "s2", name: "Uốn tóc", category: "Tóc", price: 350000, duration: 120 },
-  { id: "s3", name: "Massage thư giãn", category: "Spa", price: 250000, duration: 60 },
-  { id: "s4", name: "Chăm sóc da mặt", category: "Spa", price: 300000, duration: 90 },
-  { id: "s5", name: "Khám tổng quát", category: "Y tế", price: 200000, duration: 45 },
-  { id: "s6", name: "Làm móng tay", category: "Làm đẹp", price: 120000, duration: 45 },
+// ─────────────────────────────────────────────
+// INITIAL DATA
+// ─────────────────────────────────────────────
+const INIT_SERVICES: Service[] = [
+  { id: "s1", name: "Cắt tóc nam",      cat: "Tóc",      dur: 30,  price: 80000  },
+  { id: "s2", name: "Uốn tóc",           cat: "Tóc",      dur: 90,  price: 350000 },
+  { id: "s3", name: "Nhuộm tóc",         cat: "Tóc",      dur: 120, price: 500000 },
+  { id: "s4", name: "Chăm sóc da mặt",  cat: "Spa",      dur: 45,  price: 180000 },
+  { id: "s5", name: "Massage toàn thân", cat: "Spa",      dur: 60,  price: 250000 },
+  { id: "s6", name: "Khám tổng quát",   cat: "Y tế",     dur: 45,  price: 300000 },
+  { id: "s7", name: "Sửa điện thoại",   cat: "Sửa chữa", dur: 60,  price: 150000 },
 ];
-const SEED_EMPLOYEES: Employee[] = [
-  { id: "e1", name: "Nguyễn Minh Tuấn", role: "Stylist", maxPerDay: 8, serviceIds: ["s1","s2"],
-    schedule: { mon:{start:"09:00",end:"17:00"}, tue:{start:"09:00",end:"17:00"}, wed:{start:"09:00",end:"17:00"}, thu:{start:"09:00",end:"17:00"}, fri:{start:"09:00",end:"17:00"}, sat:null, sun:null } },
-  { id: "e2", name: "Trần Thị Lan", role: "Spa Therapist", maxPerDay: 6, serviceIds: ["s3","s4","s6"],
-    schedule: { mon:{start:"10:00",end:"18:00"}, tue:null, wed:{start:"10:00",end:"18:00"}, thu:{start:"10:00",end:"18:00"}, fri:{start:"10:00",end:"18:00"}, sat:{start:"09:00",end:"15:00"}, sun:null } },
-  { id: "e3", name: "Lê Hoàng Nam", role: "Bác sĩ", maxPerDay: 10, serviceIds: ["s5"],
-    schedule: { mon:{start:"08:00",end:"16:00"}, tue:{start:"08:00",end:"16:00"}, wed:null, thu:{start:"08:00",end:"16:00"}, fri:{start:"08:00",end:"16:00"}, sat:null, sun:null } },
+const INIT_EMPLOYEES: Employee[] = [
+  { id: "e1", name: "Nguyễn Văn An",  avatar: "NVA", role: "Thợ tóc",         phone: "0912345678", max: 8,  services: ["s1","s2","s3"], schedule: { Mon:["09:00","18:00"], Tue:["09:00","18:00"], Wed:["09:00","18:00"], Thu:["09:00","18:00"], Fri:["09:00","18:00"] } },
+  { id: "e2", name: "Trần Thị Bình",  avatar: "TTB", role: "Chuyên viên Spa",  phone: "0987654321", max: 6,  services: ["s4","s5"],       schedule: { Mon:["08:00","17:00"], Tue:["08:00","17:00"], Thu:["08:00","17:00"], Fri:["08:00","17:00"], Sat:["09:00","15:00"] } },
+  { id: "e3", name: "Lê Minh Cường",  avatar: "LMC", role: "Bác sĩ",           phone: "0934567890", max: 10, services: ["s6"],             schedule: { Mon:["07:00","16:00"], Tue:["07:00","16:00"], Wed:["07:00","16:00"], Thu:["07:00","16:00"], Fri:["07:00","12:00"] } },
+  { id: "e4", name: "Phạm Thị Dung",  avatar: "PTD", role: "Kỹ thuật viên",   phone: "0945678901", max: 7,  services: ["s7"],             schedule: { Mon:["08:00","18:00"], Tue:["08:00","18:00"], Wed:["08:00","18:00"], Thu:["08:00","18:00"], Sat:["09:00","17:00"] } },
 ];
-const SEED_APPOINTMENTS: Appointment[] = [
-  { id: "a1", customerName: "Hoàng Văn An", customerPhone: "0901234567", employeeId: "e1", serviceId: "s1", date: "2025-06-10", time: "09:00", status: "completed", notes: "" },
-  { id: "a2", customerName: "Nguyễn Thị Bình", customerPhone: "0912345678", employeeId: "e2", serviceId: "s3", date: "2025-06-10", time: "10:00", status: "confirmed", notes: "Dị ứng tinh dầu" },
-  { id: "a3", customerName: "Lê Minh Cường", customerPhone: "0923456789", employeeId: "e3", serviceId: "s5", date: "2025-06-11", time: "08:00", status: "pending", notes: "" },
-  { id: "a4", customerName: "Phạm Thị Dung", customerPhone: "0934567890", employeeId: "e1", serviceId: "s2", date: "2025-06-11", time: "14:00", status: "confirmed", notes: "" },
+const INIT_APPOINTMENTS: Appointment[] = [
+  { id: "a1", name: "Hoàng Văn E", phone: "0901111111", svcId: "s1", empId: "e1", date: "2025-01-20", time: "10:00", status: "completed", note: "",               createdAt: "2025-01-18T08:00:00" },
+  { id: "a2", name: "Vũ Thị F",    phone: "0902222222", svcId: "s4", empId: "e2", date: "2025-01-21", time: "14:00", status: "confirmed", note: "Phòng yên tĩnh", createdAt: "2025-01-19T09:00:00" },
+  { id: "a3", name: "Đặng Văn G",  phone: "0903333333", svcId: "s6", empId: "e3", date: "2025-01-22", time: "09:00", status: "pending",   note: "",               createdAt: "2025-01-20T10:00:00" },
+  { id: "a4", name: "Bùi Thị H",   phone: "0904444444", svcId: "s2", empId: "e1", date: "2025-01-20", time: "14:00", status: "completed", note: "",               createdAt: "2025-01-15T11:00:00" },
 ];
-const SEED_REVIEWS: Review[] = [
-  { id: "r1", appointmentId: "a1", employeeId: "e1", customerName: "Hoàng Văn An", rating: 5, comment: "Cắt rất đẹp, nhân viên tận tình!", reply: "Cảm ơn bạn nhiều!" },
+const INIT_REVIEWS: Review[] = [
+  { id: "r1", apptId: "a1", empId: "e1", svcId: "s1", customer: "Hoàng Văn E", rating: 5, comment: "Rất hài lòng, thợ tay nghề cao!", reply: "Cảm ơn anh!",  createdAt: "2025-01-20T12:00:00" },
+  { id: "r2", apptId: "a4", empId: "e1", svcId: "s2", customer: "Bùi Thị H",   rating: 4, comment: "Tóc đẹp nhưng hơi lâu.",          reply: "",             createdAt: "2025-01-20T16:00:00" },
 ];
 
-const DAY_KEYS = ["mon","tue","wed","thu","fri","sat","sun"];
-const DAY_LABELS = ["T2","T3","T4","T5","T6","T7","CN"];
-const fmt = (n: number) => n.toLocaleString("vi-VN") + "đ";
-const fmtDate = (s: string) => { const [y,m,d] = s.split("-"); return `${d}/${m}/${y}`; };
-const getDK = (dateStr: string) => ["sun","mon","tue","wed","thu","fri","sat"][new Date(dateStr).getDay()];
-
-const STATUS: Record<Status, { label: string; dot: string }> = {
-  pending:   { label: "Chờ duyệt",  dot: "#f59e0b" },
-  confirmed: { label: "Xác nhận",   dot: "#3b82f6" },
-  completed: { label: "Hoàn thành", dot: "#10b981" },
-  cancelled: { label: "Đã hủy",     dot: "#ef4444" },
+// ─────────────────────────────────────────────
+// LOCALSTORAGE HELPERS
+// ─────────────────────────────────────────────
+function loadLS<T>(key: string, fallback: T): T {
+  try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
+  catch { return fallback; }
+}
+const lsMiddleware = (store: any) => (next: any) => (action: any) => {
+  const r = next(action);
+  const s: RootState = store.getState();
+  localStorage.setItem("bk_services",     JSON.stringify(s.services));
+  localStorage.setItem("bk_employees",    JSON.stringify(s.employees));
+  localStorage.setItem("bk_appointments", JSON.stringify(s.appointments));
+  localStorage.setItem("bk_reviews",      JSON.stringify(s.reviews));
+  return r;
 };
 
-// ── App ────────────────────────────────────────────────
-export default function App() {
-  const [tab, setTab] = useState<"appt"|"staff"|"svc"|"reviews"|"stats">("appt");
-  const [employees, setEmployees] = useState(SEED_EMPLOYEES);
-  const [services, setServices] = useState(SEED_SERVICES);
-  const [appointments, setAppointments] = useState(SEED_APPOINTMENTS);
-  const [reviews, setReviews] = useState(SEED_REVIEWS);
+// ─────────────────────────────────────────────
+// REDUX SLICES
+// ─────────────────────────────────────────────
+const servicesSlice = createSlice({
+  name: "services", initialState: loadLS("bk_services", INIT_SERVICES),
+  reducers: {
+    addService:    (s, a: PayloadAction<Service>)    => { s.push(a.payload); },
+    updateService: (s, a: PayloadAction<Service>)    => s.map(x => x.id === a.payload.id ? a.payload : x) as any,
+    deleteService: (s, a: PayloadAction<string>)     => s.filter(x => x.id !== a.payload) as any,
+  },
+});
+const employeesSlice = createSlice({
+  name: "employees", initialState: loadLS("bk_employees", INIT_EMPLOYEES),
+  reducers: {
+    addEmployee:    (s, a: PayloadAction<Employee>)  => { s.push(a.payload); },
+    updateEmployee: (s, a: PayloadAction<Employee>)  => s.map(x => x.id === a.payload.id ? a.payload : x) as any,
+    deleteEmployee: (s, a: PayloadAction<string>)    => s.filter(x => x.id !== a.payload) as any,
+  },
+});
+const appointmentsSlice = createSlice({
+  name: "appointments", initialState: loadLS("bk_appointments", INIT_APPOINTMENTS),
+  reducers: {
+    addAppointment:    (s, a: PayloadAction<Appointment>)  => { s.push(a.payload); },
+    updateAppointment: (s, a: PayloadAction<Appointment>)  => s.map(x => x.id === a.payload.id ? a.payload : x) as any,
+    deleteAppointment: (s, a: PayloadAction<string>)       => s.filter(x => x.id !== a.payload) as any,
+  },
+});
+const reviewsSlice = createSlice({
+  name: "reviews", initialState: loadLS("bk_reviews", INIT_REVIEWS),
+  reducers: {
+    addReview:   (s, a: PayloadAction<Review>)                           => { s.push(a.payload); },
+    replyReview: (s, a: PayloadAction<{ id: string; reply: string }>) => {
+      const r = s.find(x => x.id === a.payload.id); if (r) r.reply = a.payload.reply;
+    },
+  },
+});
 
-  const [modal, setModal] = useState<"book"|"emp"|"svc"|"review"|null>(null);
-  const [editEmp, setEditEmp] = useState<Employee|null>(null);
-  const [editSvc, setEditSvc] = useState<Service|null>(null);
-  const [reviewAppt, setReviewAppt] = useState<Appointment|null>(null);
+const { addService, updateService, deleteService } = servicesSlice.actions;
+const { addEmployee, updateEmployee, deleteEmployee } = employeesSlice.actions;
+const { addAppointment, updateAppointment, deleteAppointment } = appointmentsSlice.actions;
+const { addReview, replyReview } = reviewsSlice.actions;
 
-  const setStatus = (id: string, status: Status) =>
-    setAppointments(p => p.map(a => a.id === id ? {...a, status} : a));
+const store = configureStore({
+  reducer: {
+    services:     servicesSlice.reducer,
+    employees:    employeesSlice.reducer,
+    appointments: appointmentsSlice.reducer,
+    reviews:      reviewsSlice.reducer,
+  },
+  middleware: g => g().concat(lsMiddleware),
+});
 
-  const tabs = [
-    { k: "appt",    label: "Lịch hẹn" },
-    { k: "staff",   label: "Nhân viên" },
-    { k: "svc",     label: "Dịch vụ" },
-    { k: "reviews", label: "Đánh giá" },
-    { k: "stats",   label: "Thống kê" },
-  ];
+// ─────────────────────────────────────────────
+// HOOKS
+// ─────────────────────────────────────────────
+const useAppDispatch = () => useDispatch<typeof store.dispatch>();
+const useServices     = () => useSelector((s: RootState) => s.services);
+const useEmployees    = () => useSelector((s: RootState) => s.employees);
+const useAppointments = () => useSelector((s: RootState) => s.appointments);
+const useReviews      = () => useSelector((s: RootState) => s.reviews);
+
+// ─────────────────────────────────────────────
+// UTILS
+// ─────────────────────────────────────────────
+const uid = (p = "id") => p + Date.now() + Math.random().toString(36).slice(2, 5);
+const fmtMoney = (n: number) => new Intl.NumberFormat("vi-VN").format(n) + "đ";
+const todayStr = () => new Date().toISOString().slice(0, 10);
+const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"] as const;
+const DAY_VN: Record<string,string> = { Mon:"T2", Tue:"T3", Wed:"T4", Thu:"T5", Fri:"T6", Sat:"T7", Sun:"CN" };
+const STATUS_CFG = {
+  pending:   { label: "Chờ duyệt",  color: "#d97706", bg: "#fffbeb" },
+  confirmed: { label: "Xác nhận",   color: "#2563eb", bg: "#eff6ff" },
+  completed: { label: "Hoàn thành", color: "#16a34a", bg: "#f0fdf4" },
+  cancelled: { label: "Đã hủy",     color: "#dc2626", bg: "#fef2f2" },
+};
+const RATING_LABELS = ["","Tệ","Không tốt","Bình thường","Tốt","Xuất sắc"];
+
+function getAvgRating(empId: string, reviews: Review[]) {
+  const r = reviews.filter(x => x.empId === empId);
+  return r.length ? +(r.reduce((s, x) => s + x.rating, 0) / r.length).toFixed(1) : 0;
+}
+function getSlots(emp: Employee, date: string, dur: number, appointments: Appointment[]) {
+  const dowMap: Record<number,string> = { 0:"Sun",1:"Mon",2:"Tue",3:"Wed",4:"Thu",5:"Fri",6:"Sat" };
+  const dow = dowMap[new Date(date + "T12:00:00").getDay()];
+  const sched = emp.schedule?.[dow];
+  if (!sched) return [];
+  const slots: { time: string; taken: boolean }[] = [];
+  let [h, m] = sched[0].split(":").map(Number);
+  const [eh, em] = sched[1].split(":").map(Number);
+  while (h * 60 + m + dur <= eh * 60 + em) {
+    const t = `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}`;
+    const taken = appointments.some(a => a.empId === emp.id && a.date === date && a.time === t && a.status !== "cancelled");
+    slots.push({ time: t, taken });
+    m += 30; if (m >= 60) { h++; m -= 60; }
+  }
+  return slots;
+}
+
+// ─────────────────────────────────────────────
+// SMALL UI COMPONENTS
+// ─────────────────────────────────────────────
+const Badge: React.FC<{ status: Appointment["status"] }> = ({ status }) => {
+  const c = STATUS_CFG[status];
+  return <span style={{ padding:"2px 10px", borderRadius:20, fontSize:11, fontWeight:600, background:c.bg, color:c.color }}>{c.label}</span>;
+};
+
+const Stars: React.FC<{ rating: number; size?: number; interactive?: boolean; onChange?: (n:number)=>void }> = ({ rating, size=13, interactive, onChange }) => (
+  <span>
+    {[1,2,3,4,5].map(i => (
+      <span key={i}
+        onClick={() => interactive && onChange?.(i)}
+        style={{ fontSize:size, color: i<=Math.round(rating) ? "#f59e0b" : "#d1d5db", cursor: interactive?"pointer":"default" }}>★</span>
+    ))}
+  </span>
+);
+
+const Card: React.FC<{ children: React.ReactNode; style?: React.CSSProperties }> = ({ children, style }) => (
+  <div style={{ background:"#fff", border:"1px solid #e5e7eb", borderRadius:10, padding:16, ...style }}>{children}</div>
+);
+
+const Btn: React.FC<{
+  children: React.ReactNode; onClick?: ()=>void; variant?: "primary"|"ghost"|"danger"|"success"; size?: "sm"|"md"; disabled?: boolean; style?: React.CSSProperties;
+}> = ({ children, onClick, variant="primary", size="md", disabled, style }) => {
+  const base: React.CSSProperties = { border:"none", borderRadius:8, cursor:disabled?"not-allowed":"pointer", fontFamily:"inherit", fontWeight:600, opacity:disabled?0.5:1, ...(size==="sm"?{padding:"4px 10px",fontSize:12}:{padding:"9px 18px",fontSize:13}) };
+  const variants = {
+    primary: { background:"#2563eb", color:"#fff" },
+    ghost:   { background:"#f3f4f6", color:"#6b7280", border:"1px solid #e5e7eb" },
+    danger:  { background:"#fef2f2", color:"#dc2626", border:"1px solid #fecaca" },
+    success: { background:"#f0fdf4", color:"#16a34a", border:"1px solid #bbf7d0" },
+  };
+  return <button style={{ ...base, ...variants[variant], ...style }} onClick={onClick} disabled={disabled}>{children}</button>;
+};
+
+const Input: React.FC<{ label?: string } & React.InputHTMLAttributes<HTMLInputElement>> = ({ label, ...props }) => (
+  <div style={{ marginBottom:12 }}>
+    {label && <label style={{ display:"block", fontSize:12, fontWeight:500, color:"#6b7280", marginBottom:4 }}>{label}</label>}
+    <input {...props} style={{ width:"100%", padding:"8px 10px", border:"1px solid #d1d5db", borderRadius:8, fontSize:13, fontFamily:"inherit", outline:"none", ...props.style }} />
+  </div>
+);
+
+const Select: React.FC<{ label?: string } & React.SelectHTMLAttributes<HTMLSelectElement>> = ({ label, children, ...props }) => (
+  <div style={{ marginBottom:12 }}>
+    {label && <label style={{ display:"block", fontSize:12, fontWeight:500, color:"#6b7280", marginBottom:4 }}>{label}</label>}
+    <select {...props} style={{ width:"100%", padding:"8px 10px", border:"1px solid #d1d5db", borderRadius:8, fontSize:13, fontFamily:"inherit", background:"#fff", ...props.style }}>
+      {children}
+    </select>
+  </div>
+);
+
+const Modal: React.FC<{ title: string; onClose: ()=>void; children: React.ReactNode; width?: number }> = ({ title, onClose, children, width=480 }) => (
+  <div onClick={e => e.target === e.currentTarget && onClose()}
+    style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)", zIndex:100, display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
+    <div style={{ background:"#fff", borderRadius:12, width:"100%", maxWidth:width, maxHeight:"85vh", overflowY:"auto", boxShadow:"0 20px 60px rgba(0,0,0,0.15)" }}>
+      <div style={{ padding:"14px 20px", borderBottom:"1px solid #e5e7eb", display:"flex", justifyContent:"space-between", alignItems:"center", fontWeight:700, fontSize:15, position:"sticky", top:0, background:"#fff" }}>
+        <span>{title}</span>
+        <button onClick={onClose} style={{ background:"none", border:"none", fontSize:20, cursor:"pointer", color:"#9ca3af" }}>✕</button>
+      </div>
+      <div style={{ padding:20 }}>{children}</div>
+    </div>
+  </div>
+);
+
+// ─────────────────────────────────────────────
+// PAGES
+// ─────────────────────────────────────────────
+
+// ── DASHBOARD ──
+function Dashboard({ onNav }: { onNav: (p:string)=>void }) {
+  const services = useServices(); const employees = useEmployees();
+  const appointments = useAppointments(); const reviews = useReviews();
+  const td = todayStr();
+  const revenue = appointments.filter(a=>a.status==="completed").reduce((s,a)=>s+(services.find(sv=>sv.id===a.svcId)?.price||0),0);
+  const recent = [...appointments].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,6);
 
   return (
-    <div style={{ fontFamily: "'Plus Jakarta Sans', 'Segoe UI', sans-serif", background: "#f5f4f0", minHeight: "100vh", color: "#1a1a1a" }}>
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        input, select, textarea { font-family: inherit; font-size: 14px; width: 100%; padding: 9px 12px; border: 1.5px solid #e2e0db; border-radius: 8px; background: #fff; color: #1a1a1a; outline: none; transition: border-color .15s; }
-        input:focus, select:focus, textarea:focus { border-color: #1a1a1a; }
-        input::placeholder, textarea::placeholder { color: #bbb; }
-        label { font-size: 12px; font-weight: 600; color: #666; text-transform: uppercase; letter-spacing: .06em; display: block; margin-bottom: 5px; }
-        button { font-family: inherit; cursor: pointer; }
-        .card { background: #fff; border-radius: 12px; border: 1.5px solid #e8e6e0; }
-        .btn { padding: 9px 18px; border-radius: 8px; font-size: 13px; font-weight: 600; border: none; transition: opacity .15s, transform .1s; }
-        .btn:hover { opacity: .82; }
-        .btn-dark { background: #1a1a1a; color: #fff; }
-        .btn-outline { background: transparent; border: 1.5px solid #e2e0db; color: #555; }
-        .btn-outline:hover { border-color: #1a1a1a; color: #1a1a1a; opacity: 1; }
-        .btn-sm { padding: 6px 12px; font-size: 12px; border-radius: 6px; }
-        .btn-red { background: #fee2e2; color: #dc2626; border: 1.5px solid #fecaca; }
-        .overlay { position:fixed; inset:0; background:rgba(0,0,0,.35); z-index:100; display:flex; align-items:center; justify-content:center; padding:20px; }
-        .modal { background:#fff; border-radius:16px; padding:28px; width:100%; max-width:520px; max-height:90vh; overflow-y:auto; }
-        .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
-        @media(max-width:540px){ .grid2 { grid-template-columns:1fr; } }
-        ::-webkit-scrollbar { width:5px; } ::-webkit-scrollbar-thumb { background:#ddd; border-radius:3px; }
-        .row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
-        .badge { display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:20px; font-size:12px; font-weight:500; background:#f0ede8; color:#555; }
-        .progress { height:5px; background:#eee; border-radius:3px; overflow:hidden; margin-top:5px; }
-        .progress-fill { height:100%; background:#1a1a1a; border-radius:3px; transition:width .5s; }
-        .tag { padding:2px 8px; border-radius:5px; font-size:11px; font-weight:600; background:#f0ede8; color:#555; }
-        hr { border:none; border-top:1.5px solid #f0ede8; margin:14px 0; }
-        .dot { width:7px; height:7px; border-radius:50%; display:inline-block; flex-shrink:0; }
-      `}</style>
+    <div>
+      <h2 style={{ fontSize:22, fontWeight:700, marginBottom:18 }}>Dashboard</h2>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:14, marginBottom:20 }}>
+        {[
+          { label:"📅 Hôm nay",    value: appointments.filter(a=>a.date===td).length,          color:"#2563eb" },
+          { label:"⏳ Chờ duyệt", value: appointments.filter(a=>a.status==="pending").length,  color:"#d97706" },
+          { label:"💰 Doanh thu", value: fmtMoney(revenue),                                    color:"#16a34a" },
+        ].map(c => (
+          <Card key={c.label} style={{ textAlign:"center" }}>
+            <div style={{ fontSize:26, fontWeight:700, color:c.color }}>{c.value}</div>
+            <div style={{ fontSize:12, color:"#6b7280", marginTop:4 }}>{c.label}</div>
+          </Card>
+        ))}
+      </div>
+      <div style={{ display:"grid", gridTemplateColumns:"1.5fr 1fr", gap:14 }}>
+        <Card>
+          <div style={{ display:"flex", justifyContent:"space-between", marginBottom:12 }}>
+            <span style={{ fontWeight:700 }}>Lịch hẹn gần đây</span>
+            <button onClick={()=>onNav("appointments")} style={{ background:"none",border:"none",color:"#2563eb",cursor:"pointer",fontSize:13 }}>Xem tất cả →</button>
+          </div>
+          {recent.map(a => {
+            const emp = employees.find(e=>e.id===a.empId); const svc = services.find(s=>s.id===a.svcId);
+            return (
+              <div key={a.id} style={{ display:"flex", alignItems:"center", gap:10, padding:"8px 0", borderBottom:"1px solid #f3f4f6" }}>
+                <div style={{ width:30,height:30,borderRadius:"50%",background:"#eff6ff",color:"#2563eb",display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:700,flexShrink:0 }}>{emp?.avatar}</div>
+                <div style={{ flex:1 }}>
+                  <div style={{ fontWeight:600,fontSize:13 }}>{a.name}</div>
+                  <div style={{ fontSize:11,color:"#6b7280" }}>{svc?.name} · {emp?.name} · {a.date} {a.time}</div>
+                </div>
+                <Badge status={a.status} />
+              </div>
+            );
+          })}
+        </Card>
+        <Card>
+          <div style={{ fontWeight:700, marginBottom:12 }}>Top nhân viên</div>
+          {employees.map(emp => (
+            <div key={emp.id} style={{ display:"flex", alignItems:"center", gap:10, marginBottom:10 }}>
+              <div style={{ width:34,height:34,borderRadius:"50%",background:"#eff6ff",color:"#2563eb",display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:700,flexShrink:0 }}>{emp.avatar}</div>
+              <div>
+                <div style={{ fontSize:13, fontWeight:600 }}>{emp.name}</div>
+                <div style={{ fontSize:11, color:"#6b7280" }}>
+                  {appointments.filter(a=>a.empId===emp.id&&a.status==="completed").length} lịch ·{" "}
+                  <Stars rating={getAvgRating(emp.id,reviews)} size={11} /> {getAvgRating(emp.id,reviews)}
+                </div>
+              </div>
+            </div>
+          ))}
+        </Card>
+      </div>
+    </div>
+  );
+}
 
-      {/* Header */}
-      <div style={{ background: "#fff", borderBottom: "1.5px solid #e8e6e0", padding: "0 24px", position: "sticky", top: 0, zIndex: 10 }}>
-        <div style={{ maxWidth: 1100, margin: "0 auto", display: "flex", alignItems: "center", gap: 32 }}>
-          <div style={{ padding: "16px 0", fontWeight: 700, fontSize: 17, letterSpacing: "-0.02em", whiteSpace: "nowrap" }}>BookEase</div>
-          <div style={{ display: "flex", overflowX: "auto" }}>
-            {tabs.map(t => (
-              <button key={t.k} onClick={() => setTab(t.k as any)}
-                style={{ padding: "18px 18px", background: "none", border: "none", borderBottom: `2px solid ${tab === t.k ? "#1a1a1a" : "transparent"}`, color: tab === t.k ? "#1a1a1a" : "#999", fontSize: 14, fontWeight: tab === t.k ? 600 : 400, cursor: "pointer", whiteSpace: "nowrap", transition: "color .15s" }}>
-                {t.label}
-              </button>
-            ))}
+// ── BOOKING ──
+function Booking() {
+  const dispatch = useAppDispatch();
+  const services = useServices(); const employees = useEmployees(); const appointments = useAppointments();
+  const [form, setForm] = useState({ name:"", phone:"", svcId:"", empId:"", date:"", note:"" });
+  const [selectedTime, setSelectedTime] = useState("");
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState(false);
+
+  const eligibleEmps = form.svcId ? employees.filter(e=>e.services.includes(form.svcId)) : [];
+  const selSvc = services.find(s=>s.id===form.svcId);
+  const selEmp = employees.find(e=>e.id===form.empId);
+  const slots = selEmp && form.date && selSvc ? getSlots(selEmp, form.date, selSvc.dur, appointments) : [];
+
+  const set = (k: string, v: string) => setForm(f=>({...f,[k]:v}));
+
+  function submit() {
+    if (!form.name||!form.phone||!form.svcId||!form.empId||!form.date||!selectedTime) { setError("Vui lòng điền đầy đủ thông tin."); return; }
+    const dayCount = appointments.filter(a=>a.empId===form.empId&&a.date===form.date&&a.status!=="cancelled").length;
+    if (selEmp && dayCount >= selEmp.max) { setError(`Nhân viên đã đủ ${selEmp.max} khách/ngày.`); return; }
+    dispatch(addAppointment({ id:uid("a"), ...form, time:selectedTime, status:"pending", createdAt:new Date().toISOString() }));
+    setSuccess(true); setError(""); setForm({ name:"",phone:"",svcId:"",empId:"",date:"",note:"" }); setSelectedTime("");
+    setTimeout(()=>setSuccess(false), 3000);
+  }
+
+  return (
+    <div>
+      <h2 style={{ fontSize:22, fontWeight:700, marginBottom:18 }}>Đặt lịch hẹn</h2>
+      <Card style={{ maxWidth:580 }}>
+        {success && <div style={{ padding:"10px 14px", borderRadius:8, background:"#f0fdf4", color:"#16a34a", border:"1px solid #bbf7d0", marginBottom:12, fontSize:13 }}>✓ Đặt lịch thành công! Đang chờ xác nhận.</div>}
+        {error  && <div style={{ padding:"10px 14px", borderRadius:8, background:"#fef2f2", color:"#dc2626", border:"1px solid #fecaca", marginBottom:12, fontSize:13 }}>⚠ {error}</div>}
+        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
+          <Input label="Họ tên *" value={form.name}  onChange={e=>set("name",e.target.value)}  placeholder="Nguyễn Văn A" />
+          <Input label="Số điện thoại *" value={form.phone} onChange={e=>set("phone",e.target.value)} placeholder="09xx..." />
+        </div>
+        <Select label="Dịch vụ *" value={form.svcId} onChange={e=>{ set("svcId",e.target.value); set("empId",""); setSelectedTime(""); }}>
+          <option value="">-- Chọn dịch vụ --</option>
+          {services.map(s=><option key={s.id} value={s.id}>{s.name} — {fmtMoney(s.price)} ({s.dur} phút)</option>)}
+        </Select>
+        <Select label="Nhân viên *" value={form.empId} onChange={e=>{ set("empId",e.target.value); setSelectedTime(""); }} disabled={!form.svcId}>
+          <option value="">-- Chọn nhân viên --</option>
+          {eligibleEmps.map(e=><option key={e.id} value={e.id}>{e.name} — {e.role}</option>)}
+        </Select>
+        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
+          <Input label="Ngày *" type="date" value={form.date} min={todayStr()} onChange={e=>{ set("date",e.target.value); setSelectedTime(""); }} disabled={!form.empId} />
+          <div style={{ marginBottom:12 }}>
+            <label style={{ display:"block", fontSize:12, fontWeight:500, color:"#6b7280", marginBottom:4 }}>Giờ *</label>
+            {slots.length === 0
+              ? <span style={{ fontSize:12, color:"#9ca3af" }}>{form.empId&&form.date ? "Nhân viên không làm ngày này" : "Chọn nhân viên & ngày trước"}</span>
+              : <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
+                  {slots.map(sl => (
+                    <button key={sl.time} onClick={()=>!sl.taken&&setSelectedTime(sl.time)}
+                      style={{ padding:"5px 10px", borderRadius:6, fontSize:12, fontWeight:500, border:"1px solid", cursor:sl.taken?"not-allowed":"pointer",
+                        borderColor: selectedTime===sl.time?"#2563eb": sl.taken?"#fecaca":"#e5e7eb",
+                        background:  selectedTime===sl.time?"#2563eb": sl.taken?"#fef2f2":"#fff",
+                        color:       selectedTime===sl.time?"#fff":    sl.taken?"#fca5a5":"#374151",
+                        textDecoration: sl.taken?"line-through":"none",
+                      }}>
+                      {sl.time}
+                    </button>
+                  ))}
+                </div>
+            }
           </div>
         </div>
-      </div>
-
-      <div style={{ maxWidth: 1100, margin: "0 auto", padding: "28px 24px" }}>
-        {tab === "appt" && <ApptTab appointments={appointments} employees={employees} services={services} reviews={reviews} onStatus={setStatus} onNew={() => setModal("book")} onReview={a => { setReviewAppt(a); setModal("review"); }} />}
-        {tab === "staff" && <StaffTab employees={employees} services={services} appointments={appointments} reviews={reviews} onAdd={() => { setEditEmp(null); setModal("emp"); }} onEdit={e => { setEditEmp(e); setModal("emp"); }} onDelete={id => setEmployees(p => p.filter(e => e.id !== id))} />}
-        {tab === "svc" && <SvcTab services={services} appointments={appointments} onAdd={() => { setEditSvc(null); setModal("svc"); }} onEdit={s => { setEditSvc(s); setModal("svc"); }} onDelete={id => setServices(p => p.filter(s => s.id !== id))} />}
-        {tab === "reviews" && <ReviewsTab reviews={reviews} employees={employees} onReply={(rid: string, reply: string) => setReviews(p => p.map(r => r.id === rid ? {...r, reply} : r))} />}
-        {tab === "stats" && <StatsTab appointments={appointments} services={services} employees={employees} />}
-      </div>
-
-      {modal === "book" && <BookModal employees={employees} services={services} appointments={appointments} onClose={() => setModal(null)} onSave={(a: Appointment) => { setAppointments(p => [...p, a]); setModal(null); }} />}
-      {modal === "emp" && <EmpModal services={services} editing={editEmp} onClose={() => setModal(null)} onSave={(e: Employee) => { editEmp ? setEmployees(p => p.map(x => x.id === e.id ? e : x)) : setEmployees(p => [...p, e]); setModal(null); }} />}
-      {modal === "svc" && <SvcModal editing={editSvc} onClose={() => setModal(null)} onSave={(s: Service) => { editSvc ? setServices(p => p.map(x => x.id === s.id ? s : x)) : setServices(p => [...p, s]); setModal(null); }} />}
-      {modal === "review" && reviewAppt && <ReviewModal appt={reviewAppt} employees={employees} services={services} onClose={() => setModal(null)} onSave={(r: Review) => { setReviews(p => [...p, r]); setModal(null); }} />}
-    </div>
-  );
-}
-
-// ── Appointments Tab ───────────────────────────────────
-function ApptTab({ appointments, employees, services, reviews, onStatus, onNew, onReview }: any) {
-  const [sf, setSf] = useState<Status|"all">("all");
-  const [df, setDf] = useState(""); const [ef, setEf] = useState("");
-  const list = appointments.filter((a: Appointment) => (sf==="all"||a.status===sf) && (!df||a.date===df) && (!ef||a.employeeId===ef));
-  return (
-    <div>
-      <div className="row" style={{ justifyContent:"space-between", marginBottom:20 }}>
-        <div>
-          <h2 style={{ fontSize:20, fontWeight:700 }}>Lịch hẹn</h2>
-          <p style={{ fontSize:13, color:"#888", marginTop:2 }}>{appointments.length} lịch hẹn</p>
+        <div style={{ marginBottom:12 }}>
+          <label style={{ display:"block", fontSize:12, fontWeight:500, color:"#6b7280", marginBottom:4 }}>Ghi chú</label>
+          <textarea value={form.note} onChange={e=>set("note",e.target.value)} rows={2} placeholder="Yêu cầu đặc biệt..."
+            style={{ width:"100%", padding:"8px 10px", border:"1px solid #d1d5db", borderRadius:8, fontSize:13, fontFamily:"inherit", resize:"vertical" }} />
         </div>
-        <button className="btn btn-dark" onClick={onNew}>+ Đặt lịch</button>
-      </div>
-      <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginBottom:14 }}>
-        {(["all","pending","confirmed","completed","cancelled"] as const).map(s => {
-          const cnt = s==="all" ? appointments.length : appointments.filter((a:Appointment)=>a.status===s).length;
-          return <button key={s} onClick={()=>setSf(s)} style={{ padding:"5px 14px", borderRadius:20, fontSize:12, fontWeight:500, border:`1.5px solid ${sf===s?"#1a1a1a":"#e2e0db"}`, background:sf===s?"#1a1a1a":"#fff", color:sf===s?"#fff":"#666", cursor:"pointer", transition:"all .15s" }}>{s==="all"?"Tất cả":STATUS[s].label} ({cnt})</button>;
-        })}
-      </div>
-      <div className="row" style={{ marginBottom:16, gap:8 }}>
-        <input type="date" value={df} onChange={e=>setDf(e.target.value)} style={{ width:160 }} />
-        <select value={ef} onChange={e=>setEf(e.target.value)} style={{ width:180 }}>
-          <option value="">Tất cả nhân viên</option>
-          {employees.map((e:Employee)=><option key={e.id} value={e.id}>{e.name}</option>)}
-        </select>
-        {(df||ef) && <button className="btn btn-outline btn-sm" onClick={()=>{setDf("");setEf("");}}>Xóa lọc</button>}
-        <span style={{ fontSize:13, color:"#aaa", marginLeft:"auto" }}>{list.length} kết quả</span>
-      </div>
-      <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
-        {list.length===0 && <div className="card" style={{ padding:40, textAlign:"center", color:"#ccc", fontSize:14 }}>Không có lịch hẹn nào</div>}
-        {list.map((a:Appointment) => {
-          const emp = employees.find((e:Employee)=>e.id===a.employeeId);
-          const svc = services.find((s:Service)=>s.id===a.serviceId);
-          const hasRev = reviews.some((r:Review)=>r.appointmentId===a.id);
-          const st = STATUS[a.status];
-          return (
-            <div key={a.id} className="card" style={{ padding:"14px 18px", display:"flex", alignItems:"center", gap:14, flexWrap:"wrap" }}>
-              <div style={{ flex:1, minWidth:150 }}>
-                <div style={{ fontWeight:600, fontSize:14 }}>{a.customerName}</div>
-                <div style={{ fontSize:12, color:"#999", marginTop:1 }}>{a.customerPhone}</div>
-              </div>
-              <div style={{ minWidth:130 }}>
-                <div style={{ fontSize:13, fontWeight:500 }}>{svc?.name}</div>
-                <div style={{ fontSize:12, color:"#999", marginTop:1 }}>{emp?.name}</div>
-              </div>
-              <div style={{ minWidth:100, fontSize:13 }}>
-                <div style={{ fontWeight:500 }}>{fmtDate(a.date)}</div>
-                <div style={{ color:"#999", marginTop:1 }}>{a.time} · {svc?.duration}p</div>
-              </div>
-              <div style={{ fontWeight:700, fontSize:14 }}>{svc?fmt(svc.price):""}</div>
-              <div className="row" style={{ gap:6 }}>
-                <span className="badge"><span className="dot" style={{ background:st.dot }}/>{st.label}</span>
-                {a.status==="pending"&&<><button className="btn btn-outline btn-sm" onClick={()=>onStatus(a.id,"confirmed")}>Duyệt</button><button className="btn btn-red btn-sm" onClick={()=>onStatus(a.id,"cancelled")}>Hủy</button></>}
-                {a.status==="confirmed"&&<button className="btn btn-outline btn-sm" onClick={()=>onStatus(a.id,"completed")}>Hoàn thành</button>}
-                {a.status==="completed"&&!hasRev&&<button className="btn btn-outline btn-sm" onClick={()=>onReview(a)}>Đánh giá</button>}
-              </div>
-              {a.notes&&<div style={{ width:"100%", fontSize:12, color:"#999", background:"#f8f7f4", padding:"5px 10px", borderRadius:6 }}>📝 {a.notes}</div>}
-            </div>
-          );
-        })}
-      </div>
+        <Btn onClick={submit} style={{ width:"100%" }}>Xác nhận đặt lịch</Btn>
+      </Card>
     </div>
   );
 }
 
-// ── Staff Tab ──────────────────────────────────────────
-function StaffTab({ employees, services, appointments, reviews, onAdd, onEdit, onDelete }: any) {
-  return (
-    <div>
-      <div className="row" style={{ justifyContent:"space-between", marginBottom:20 }}>
-        <div><h2 style={{ fontSize:20, fontWeight:700 }}>Nhân viên</h2><p style={{ fontSize:13, color:"#888", marginTop:2 }}>{employees.length} nhân viên</p></div>
-        <button className="btn btn-dark" onClick={onAdd}>+ Thêm</button>
-      </div>
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(290px, 1fr))", gap:12 }}>
-        {employees.map((emp:Employee) => {
-          const er = reviews.filter((r:Review)=>r.employeeId===emp.id);
-          const avg = er.length?(er.reduce((s:number,r:Review)=>s+r.rating,0)/er.length).toFixed(1):"–";
-          const todayCnt = appointments.filter((a:Appointment)=>a.employeeId===emp.id&&a.date===new Date().toISOString().split("T")[0]&&a.status!=="cancelled").length;
-          return (
-            <div key={emp.id} className="card" style={{ padding:20 }}>
-              <div className="row" style={{ justifyContent:"space-between", alignItems:"flex-start" }}>
-                <div>
-                  <div style={{ fontWeight:700, fontSize:15 }}>{emp.name}</div>
-                  <div style={{ fontSize:12, color:"#888", marginTop:2 }}>{emp.role}</div>
-                  <div style={{ fontSize:12, color:"#888", marginTop:3 }}>⭐ {avg} · Hôm nay: {todayCnt}/{emp.maxPerDay}</div>
-                </div>
-                <div className="row" style={{ gap:5 }}>
-                  <button className="btn btn-outline btn-sm" onClick={()=>onEdit(emp)}>Sửa</button>
-                  <button className="btn btn-red btn-sm" onClick={()=>onDelete(emp.id)}>Xóa</button>
-                </div>
-              </div>
-              <hr/>
-              <div style={{ marginBottom:10 }}>
-                <div style={{ fontSize:11, fontWeight:700, color:"#bbb", textTransform:"uppercase", letterSpacing:".06em", marginBottom:6 }}>Lịch làm việc</div>
-                <div className="row" style={{ gap:4 }}>
-                  {DAY_KEYS.map((dk,i)=><span key={dk} style={{ fontSize:11, fontWeight:700, padding:"3px 7px", borderRadius:5, background:emp.schedule[dk]?"#1a1a1a":"#f0ede8", color:emp.schedule[dk]?"#fff":"#ccc" }}>{DAY_LABELS[i]}</span>)}
-                </div>
-              </div>
-              <div>
-                <div style={{ fontSize:11, fontWeight:700, color:"#bbb", textTransform:"uppercase", letterSpacing:".06em", marginBottom:6 }}>Dịch vụ</div>
-                <div className="row" style={{ gap:4, flexWrap:"wrap" }}>
-                  {emp.serviceIds.map((sid:string)=><span key={sid} className="tag">{services.find((s:Service)=>s.id===sid)?.name}</span>)}
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
+// ── APPOINTMENTS ──
+function Appointments() {
+  const dispatch = useAppDispatch();
+  const services = useServices(); const employees = useEmployees();
+  const appointments = useAppointments(); const reviews = useReviews();
+  const [filters, setFilters] = useState({ search:"", status:"", empId:"" });
+  const [reviewAppt, setReviewAppt] = useState<Appointment|null>(null);
 
-// ── Services Tab ───────────────────────────────────────
-function SvcTab({ services, appointments, onAdd, onEdit, onDelete }: any) {
+  const list = appointments.filter(a => {
+    const q = filters.search.toLowerCase();
+    if (filters.status && a.status !== filters.status) return false;
+    if (filters.empId && a.empId !== filters.empId) return false;
+    if (q && !a.name.toLowerCase().includes(q) && !a.phone.includes(q)) return false;
+    return true;
+  }).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+
+  function setStatus(id: string, status: Appointment["status"]) {
+    const a = appointments.find(x=>x.id===id)!;
+    dispatch(updateAppointment({...a, status}));
+    if (status==="completed" && !reviews.find(r=>r.apptId===id)) setReviewAppt(a);
+  }
+
   return (
     <div>
-      <div className="row" style={{ justifyContent:"space-between", marginBottom:20 }}>
-        <div><h2 style={{ fontSize:20, fontWeight:700 }}>Dịch vụ</h2><p style={{ fontSize:13, color:"#888", marginTop:2 }}>{services.length} dịch vụ</p></div>
-        <button className="btn btn-dark" onClick={onAdd}>+ Thêm</button>
-      </div>
-      <div className="card" style={{ overflow:"hidden" }}>
-        <div style={{ display:"grid", gridTemplateColumns:"1fr 90px 100px 70px 70px 90px", gap:12, padding:"10px 18px", fontSize:11, fontWeight:700, color:"#bbb", textTransform:"uppercase", letterSpacing:".06em", borderBottom:"1.5px solid #f0ede8" }}>
-          <span>Tên dịch vụ</span><span>Danh mục</span><span>Giá</span><span>Phút</span><span>Lịch hẹn</span><span></span>
+      <h2 style={{ fontSize:22, fontWeight:700, marginBottom:18 }}>Lịch hẹn ({list.length})</h2>
+      <Card style={{ padding:12, marginBottom:12 }}>
+        <div style={{ display:"flex", gap:10, flexWrap:"wrap" }}>
+          <input value={filters.search} onChange={e=>setFilters(f=>({...f,search:e.target.value}))} placeholder="🔍 Tìm tên, SĐT..."
+            style={{ padding:"7px 10px", border:"1px solid #d1d5db", borderRadius:8, fontSize:13, width:180 }} />
+          <select value={filters.status} onChange={e=>setFilters(f=>({...f,status:e.target.value}))}
+            style={{ padding:"7px 10px", border:"1px solid #d1d5db", borderRadius:8, fontSize:13, background:"#fff" }}>
+            <option value="">Tất cả trạng thái</option>
+            {Object.entries(STATUS_CFG).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}
+          </select>
+          <select value={filters.empId} onChange={e=>setFilters(f=>({...f,empId:e.target.value}))}
+            style={{ padding:"7px 10px", border:"1px solid #d1d5db", borderRadius:8, fontSize:13, background:"#fff" }}>
+            <option value="">Tất cả nhân viên</option>
+            {employees.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}
+          </select>
         </div>
-        {services.map((svc:Service, i:number) => {
-          const cnt = appointments.filter((a:Appointment)=>a.serviceId===svc.id&&a.status!=="cancelled").length;
-          return (
-            <div key={svc.id} style={{ display:"grid", gridTemplateColumns:"1fr 90px 100px 70px 70px 90px", gap:12, padding:"13px 18px", alignItems:"center", borderBottom:i<services.length-1?"1.5px solid #f8f7f4":"none", background:"#fff" }}>
-              <span style={{ fontWeight:600, fontSize:14 }}>{svc.name}</span>
-              <span className="tag" style={{ width:"fit-content" }}>{svc.category}</span>
-              <span style={{ fontWeight:600, fontSize:14 }}>{fmt(svc.price)}</span>
-              <span style={{ fontSize:13, color:"#888" }}>{svc.duration}</span>
-              <span style={{ fontSize:13, color:"#888" }}>{cnt}</span>
-              <div className="row" style={{ gap:5 }}>
-                <button className="btn btn-outline btn-sm" onClick={()=>onEdit(svc)}>Sửa</button>
-                <button className="btn btn-red btn-sm" onClick={()=>onDelete(svc.id)}>Xóa</button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      </Card>
+      <Card style={{ padding:0, overflow:"hidden" }}>
+        <table style={{ width:"100%", borderCollapse:"collapse", fontSize:13 }}>
+          <thead><tr style={{ background:"#f9fafb" }}>
+            {["Khách hàng","Dịch vụ","Nhân viên","Ngày / Giờ","Trạng thái","Thao tác"].map(h=>(
+              <th key={h} style={{ padding:"10px 12px", textAlign:"left", fontSize:11, fontWeight:600, color:"#6b7280", borderBottom:"1px solid #e5e7eb" }}>{h}</th>
+            ))}
+          </tr></thead>
+          <tbody>
+            {list.length===0
+              ? <tr><td colSpan={6} style={{ textAlign:"center", padding:32, color:"#9ca3af" }}>Không tìm thấy lịch hẹn nào</td></tr>
+              : list.map(a => {
+                  const emp = employees.find(e=>e.id===a.empId); const svc = services.find(s=>s.id===a.svcId);
+                  return (
+                    <tr key={a.id} style={{ borderBottom:"1px solid #f3f4f6" }}>
+                      <td style={{ padding:"10px 12px" }}><div style={{ fontWeight:600 }}>{a.name}</div><div style={{ fontSize:11,color:"#9ca3af" }}>{a.phone}</div></td>
+                      <td style={{ padding:"10px 12px" }}>{svc?.name}</td>
+                      <td style={{ padding:"10px 12px" }}>
+                        <div style={{ display:"flex", alignItems:"center", gap:6 }}>
+                          <div style={{ width:24,height:24,borderRadius:"50%",background:"#eff6ff",color:"#2563eb",display:"flex",alignItems:"center",justifyContent:"center",fontSize:9,fontWeight:700 }}>{emp?.avatar}</div>
+                          {emp?.name}
+                        </div>
+                      </td>
+                      <td style={{ padding:"10px 12px" }}><div>{a.date}</div><div style={{ fontSize:11,color:"#9ca3af" }}>⏰ {a.time}</div></td>
+                      <td style={{ padding:"10px 12px" }}><Badge status={a.status} /></td>
+                      <td style={{ padding:"10px 12px" }}>
+                        <div style={{ display:"flex", gap:4, flexWrap:"wrap" }}>
+                          {a.status==="pending"    && <><Btn size="sm" variant="success" onClick={()=>setStatus(a.id,"confirmed")}>Duyệt</Btn><Btn size="sm" variant="danger" onClick={()=>setStatus(a.id,"cancelled")}>Hủy</Btn></>}
+                          {a.status==="confirmed"  && <Btn size="sm" variant="success" onClick={()=>setStatus(a.id,"completed")}>Xong</Btn>}
+                          <Btn size="sm" variant="danger" onClick={()=>dispatch(deleteAppointment(a.id))}>Xóa</Btn>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+            }
+          </tbody>
+        </table>
+      </Card>
+      {reviewAppt && <ReviewModal appt={reviewAppt} onClose={()=>setReviewAppt(null)} />}
     </div>
   );
 }
 
-// ── Reviews Tab ────────────────────────────────────────
-function ReviewsTab({ reviews, employees, onReply }: any) {
-  const [replyId, setReplyId] = useState<string|null>(null);
-  const [replyText, setReplyText] = useState("");
+// ── EMPLOYEES ──
+function Employees() {
+  const dispatch = useAppDispatch();
+  const employees = useEmployees(); const services = useServices();
+  const appointments = useAppointments(); const reviews = useReviews();
+  const [modal, setModal] = useState<Employee|"new"|null>(null);
+
   return (
     <div>
-      <h2 style={{ fontSize:20, fontWeight:700, marginBottom:4 }}>Đánh giá</h2>
-      <p style={{ fontSize:13, color:"#888", marginBottom:20 }}>{reviews.length} đánh giá</p>
-      <div style={{ display:"flex", gap:10, flexWrap:"wrap", marginBottom:22 }}>
-        {employees.map((emp:Employee) => {
-          const er = reviews.filter((r:Review)=>r.employeeId===emp.id);
-          const avg = er.length?(er.reduce((s:number,r:Review)=>s+r.rating,0)/er.length).toFixed(1):"–";
-          return (
-            <div key={emp.id} className="card" style={{ padding:"12px 16px" }}>
-              <div style={{ fontWeight:600, fontSize:13 }}>{emp.name}</div>
-              <div style={{ fontSize:14, color:"#f59e0b", fontWeight:700, marginTop:2 }}>★ {avg} <span style={{ fontSize:11, color:"#bbb", fontWeight:400 }}>({er.length})</span></div>
-            </div>
-          );
-        })}
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:18 }}>
+        <h2 style={{ fontSize:22, fontWeight:700, margin:0 }}>Nhân viên ({employees.length})</h2>
+        <Btn onClick={()=>setModal("new")}>+ Thêm nhân viên</Btn>
       </div>
-      <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
-        {reviews.length===0&&<div className="card" style={{ padding:40, textAlign:"center", color:"#ccc", fontSize:14 }}>Chưa có đánh giá</div>}
-        {reviews.map((r:Review) => {
-          const emp = employees.find((e:Employee)=>e.id===r.employeeId);
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(320px,1fr))", gap:14 }}>
+        {employees.map(emp => {
+          const avg = getAvgRating(emp.id, reviews);
+          const done = appointments.filter(a=>a.empId===emp.id&&a.status==="completed").length;
+          const svcs = services.filter(s=>emp.services.includes(s.id));
           return (
-            <div key={r.id} className="card" style={{ padding:18 }}>
-              <div className="row" style={{ justifyContent:"space-between", flexWrap:"wrap", gap:8 }}>
-                <div>
-                  <div style={{ fontWeight:600 }}>{r.customerName}</div>
-                  <div style={{ fontSize:12, color:"#999", marginTop:1 }}>→ {emp?.name}</div>
-                </div>
-                <div style={{ color:"#f59e0b", fontSize:15, letterSpacing:2 }}>{"★".repeat(r.rating)}{"☆".repeat(5-r.rating)}</div>
-              </div>
-              {r.comment&&<p style={{ fontSize:14, color:"#555", marginTop:10, lineHeight:1.6 }}>{r.comment}</p>}
-              {r.reply&&(
-                <div style={{ marginTop:10, padding:"10px 14px", background:"#f8f7f4", borderRadius:8, borderLeft:"3px solid #e2e0db" }}>
-                  <div style={{ fontSize:11, fontWeight:700, color:"#bbb", textTransform:"uppercase", letterSpacing:".06em", marginBottom:3 }}>Phản hồi từ {emp?.name}</div>
-                  <p style={{ fontSize:13, color:"#555" }}>{r.reply}</p>
-                </div>
-              )}
-              {!r.reply&&(
-                replyId===r.id ? (
-                  <div style={{ marginTop:12 }}>
-                    <textarea value={replyText} onChange={e=>setReplyText(e.target.value)} rows={2} placeholder="Nhập phản hồi..."/>
-                    <div className="row" style={{ gap:8, marginTop:8, justifyContent:"flex-end" }}>
-                      <button className="btn btn-outline btn-sm" onClick={()=>{setReplyId(null);setReplyText("");}}>Hủy</button>
-                      <button className="btn btn-dark btn-sm" onClick={()=>{if(replyText){onReply(r.id,replyText);setReplyId(null);setReplyText("");}}}>Gửi</button>
-                    </div>
+            <Card key={emp.id}>
+              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:10 }}>
+                <div style={{ display:"flex", gap:10, alignItems:"center" }}>
+                  <div style={{ width:40,height:40,borderRadius:"50%",background:"#eff6ff",color:"#2563eb",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:700,fontSize:13,flexShrink:0 }}>{emp.avatar}</div>
+                  <div>
+                    <div style={{ fontWeight:700, fontSize:15 }}>{emp.name}</div>
+                    <div style={{ fontSize:12, color:"#6b7280" }}>{emp.role} · {emp.phone}</div>
+                    <div style={{ marginTop:2 }}><Stars rating={avg} size={12}/> <span style={{ fontSize:11,color:"#9ca3af" }}>{avg} ({reviews.filter(r=>r.empId===emp.id).length})</span></div>
                   </div>
-                ) : <button onClick={()=>setReplyId(r.id)} style={{ background:"none", border:"none", color:"#888", fontSize:12, fontWeight:500, cursor:"pointer", marginTop:10, textDecoration:"underline" }}>Phản hồi</button>
-              )}
-            </div>
+                </div>
+                <div style={{ display:"flex", gap:6 }}>
+                  <Btn size="sm" variant="ghost" onClick={()=>setModal(emp)}>Sửa</Btn>
+                  <Btn size="sm" variant="danger" onClick={()=>dispatch(deleteEmployee(emp.id))}>Xóa</Btn>
+                </div>
+              </div>
+              <div style={{ fontSize:12,color:"#6b7280",marginBottom:8 }}>Max <b>{emp.max}</b> khách/ngày · <b>{done}</b> lịch hoàn thành</div>
+              <div style={{ display:"flex", flexWrap:"wrap", gap:4, marginBottom:8 }}>
+                {svcs.map(s=><span key={s.id} style={{ fontSize:11,padding:"2px 8px",borderRadius:20,background:"#eff6ff",color:"#2563eb" }}>{s.name}</span>)}
+              </div>
+              <div style={{ fontSize:12,color:"#9ca3af" }}>
+                📅 {Object.entries(emp.schedule||{}).map(([d,s])=>`${DAY_VN[d]}: ${s![0]}–${s![1]}`).join(" · ")}
+              </div>
+            </Card>
           );
         })}
       </div>
+      {modal && <EmployeeModal emp={modal==="new"?null:modal} onClose={()=>setModal(null)} />}
     </div>
   );
 }
 
-// ── Stats Tab ──────────────────────────────────────────
-function StatsTab({ appointments, services, employees }: any) {
-  const [month, setMonth] = useState("2025-06");
-  const ma = appointments.filter((a:Appointment)=>a.date.startsWith(month));
-  const comp = appointments.filter((a:Appointment)=>a.status==="completed");
-  const totalRev = comp.reduce((s:number,a:Appointment)=>s+(services.find((sv:Service)=>sv.id===a.serviceId)?.price||0),0);
-  const monthRev = ma.filter((a:Appointment)=>a.status==="completed").reduce((s:number,a:Appointment)=>s+(services.find((sv:Service)=>sv.id===a.serviceId)?.price||0),0);
-  const revBySvc = services.map((s:Service)=>({ name:s.name, rev:ma.filter((a:Appointment)=>a.serviceId===s.id&&a.status==="completed").length*s.price })).filter((x:any)=>x.rev>0).sort((a:any,b:any)=>b.rev-a.rev);
-  const revByEmp = employees.map((e:Employee)=>({ name:e.name, rev:ma.filter((a:Appointment)=>a.employeeId===e.id&&a.status==="completed").reduce((s:number,a:Appointment)=>s+(services.find((sv:Service)=>sv.id===a.serviceId)?.price||0),0) })).filter((x:any)=>x.rev>0).sort((a:any,b:any)=>b.rev-a.rev);
-  const maxS=Math.max(1,...revBySvc.map((x:any)=>x.rev)); const maxE=Math.max(1,...revByEmp.map((x:any)=>x.rev));
+function EmployeeModal({ emp, onClose }: { emp: Employee|null; onClose: ()=>void }) {
+  const dispatch = useAppDispatch(); const services = useServices();
+  const [form, setForm] = useState({ name:emp?.name||"", avatar:emp?.avatar||"", role:emp?.role||"", phone:emp?.phone||"", max:emp?.max||8 });
+  const [selSvcs, setSelSvcs] = useState<string[]>(emp?.services||[]);
+  const [sched, setSched] = useState<Record<string,[string,string]>>(emp?.schedule as any || { Mon:["09:00","18:00"],Tue:["09:00","18:00"],Wed:["09:00","18:00"],Thu:["09:00","18:00"],Fri:["09:00","18:00"] });
+
+  function save() {
+    if (!form.name) return;
+    const data: Employee = { id:emp?.id||uid("e"), ...form, services:selSvcs, schedule:sched };
+    emp ? dispatch(updateEmployee(data)) : dispatch(addEmployee(data));
+    onClose();
+  }
+  function toggleSvc(id: string) { setSelSvcs(s=>s.includes(id)?s.filter(x=>x!==id):[...s,id]); }
+  function toggleDay(d: string) { setSched(s=>{const n={...s}; n[d]?delete n[d]:((n as any)[d]=["09:00","18:00"]); return n;}); }
+
   return (
-    <div>
-      <div className="row" style={{ justifyContent:"space-between", marginBottom:20, flexWrap:"wrap", gap:12 }}>
-        <div><h2 style={{ fontSize:20, fontWeight:700 }}>Thống kê</h2><p style={{ fontSize:13, color:"#888", marginTop:2 }}>Báo cáo kinh doanh</p></div>
-        <div className="row" style={{ gap:8 }}><label style={{ margin:0, fontSize:12, color:"#888" }}>Tháng</label><input type="month" value={month} onChange={e=>setMonth(e.target.value)} style={{ width:150 }}/></div>
+    <Modal title={emp?"Sửa nhân viên":"Thêm nhân viên"} onClose={onClose}>
+      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
+        <Input label="Tên *" value={form.name} onChange={e=>setForm(f=>({...f,name:e.target.value}))} placeholder="Nguyễn Văn A" />
+        <Input label="Viết tắt" value={form.avatar} onChange={e=>setForm(f=>({...f,avatar:e.target.value.slice(0,3).toUpperCase()}))} placeholder="NVA" />
+        <Input label="Vai trò" value={form.role} onChange={e=>setForm(f=>({...f,role:e.target.value}))} placeholder="Thợ tóc" />
+        <Input label="Số điện thoại" value={form.phone} onChange={e=>setForm(f=>({...f,phone:e.target.value}))} placeholder="09xx..." />
+        <Input label="Max khách/ngày" type="number" value={form.max} onChange={e=>setForm(f=>({...f,max:+e.target.value}))} />
       </div>
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(160px,1fr))", gap:10, marginBottom:22 }}>
-        {[["Lịch hẹn tháng",ma.length],["Doanh thu tháng",fmt(monthRev)],["Tổng hoàn thành",comp.length],["Tổng doanh thu",fmt(totalRev)]].map(([l,v],i)=>(
-          <div key={i} className="card" style={{ padding:"16px 18px" }}>
-            <div style={{ fontSize:22, fontWeight:700 }}>{v}</div>
-            <div style={{ fontSize:12, color:"#888", marginTop:3 }}>{l}</div>
+      <div style={{ marginBottom:12 }}>
+        <div style={{ fontSize:12, fontWeight:500, color:"#6b7280", marginBottom:6 }}>Dịch vụ phụ trách</div>
+        <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
+          {services.map(s=>(
+            <button key={s.id} onClick={()=>toggleSvc(s.id)}
+              style={{ padding:"4px 10px", borderRadius:20, fontSize:12, border:"1px solid", cursor:"pointer",
+                borderColor:selSvcs.includes(s.id)?"#2563eb":"#e5e7eb",
+                background:selSvcs.includes(s.id)?"#eff6ff":"#fff",
+                color:selSvcs.includes(s.id)?"#2563eb":"#9ca3af" }}>
+              {s.name}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div style={{ marginBottom:14 }}>
+        <div style={{ fontSize:12, fontWeight:500, color:"#6b7280", marginBottom:6 }}>Lịch làm việc</div>
+        {DAYS.map(d=>(
+          <div key={d} style={{ display:"flex", alignItems:"center", gap:8, marginBottom:6 }}>
+            <button onClick={()=>toggleDay(d)}
+              style={{ width:40, padding:"3px 0", borderRadius:6, fontSize:11, fontWeight:600, border:"1px solid", cursor:"pointer",
+                borderColor:sched[d]?"#2563eb":"#e5e7eb", background:sched[d]?"#eff6ff":"#fff", color:sched[d]?"#2563eb":"#9ca3af" }}>
+              {DAY_VN[d]}
+            </button>
+            {sched[d] && <>
+              <input type="time" value={sched[d][0]} onChange={e=>setSched(s=>({...s,[d]:[e.target.value,s[d][1]]}))}
+                style={{ width:100, padding:"4px 8px", border:"1px solid #d1d5db", borderRadius:6, fontSize:12 }} />
+              <span style={{ color:"#9ca3af", fontSize:12 }}>→</span>
+              <input type="time" value={sched[d][1]} onChange={e=>setSched(s=>({...s,[d]:[s[d][0],e.target.value]}))}
+                style={{ width:100, padding:"4px 8px", border:"1px solid #d1d5db", borderRadius:6, fontSize:12 }} />
+            </>}
           </div>
         ))}
       </div>
-      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:14 }}>
-        <div className="card" style={{ padding:20 }}>
-          <div style={{ fontWeight:700, fontSize:14, marginBottom:16 }}>Doanh thu theo dịch vụ</div>
-          {revBySvc.length===0?<p style={{ fontSize:13, color:"#bbb" }}>Không có dữ liệu</p>:revBySvc.map((x:any)=>(
-            <div key={x.name} style={{ marginBottom:12 }}>
-              <div className="row" style={{ justifyContent:"space-between", marginBottom:4 }}>
-                <span style={{ fontSize:13 }}>{x.name}</span><span style={{ fontSize:13, fontWeight:600 }}>{fmt(x.rev)}</span>
-              </div>
-              <div className="progress"><div className="progress-fill" style={{ width:(x.rev/maxS*100)+"%" }}/></div>
-            </div>
-          ))}
-        </div>
-        <div className="card" style={{ padding:20 }}>
-          <div style={{ fontWeight:700, fontSize:14, marginBottom:16 }}>Doanh thu theo nhân viên</div>
-          {revByEmp.length===0?<p style={{ fontSize:13, color:"#bbb" }}>Không có dữ liệu</p>:revByEmp.map((x:any)=>(
-            <div key={x.name} style={{ marginBottom:12 }}>
-              <div className="row" style={{ justifyContent:"space-between", marginBottom:4 }}>
-                <span style={{ fontSize:13 }}>{x.name}</span><span style={{ fontSize:13, fontWeight:600 }}>{fmt(x.rev)}</span>
-              </div>
-              <div className="progress"><div className="progress-fill" style={{ width:(x.rev/maxE*100)+"%" }}/></div>
-            </div>
-          ))}
-        </div>
+      <div style={{ display:"flex", gap:10 }}>
+        <Btn onClick={save}>Lưu</Btn>
+        <Btn variant="ghost" onClick={onClose}>Hủy</Btn>
       </div>
-    </div>
+    </Modal>
   );
 }
 
-// ── Book Modal ─────────────────────────────────────────
-function BookModal({ employees, services, appointments, onClose, onSave }: any) {
-  const [f, setF] = useState({ customerName:"", customerPhone:"", serviceId:"", employeeId:"", date:"", time:"", notes:"" });
-  const [err, setErr] = useState("");
-  const F = (k: string, v: string) => setF(p => ({...p, [k]: v}));
-  const avail = useMemo(() => !f.serviceId?employees:employees.filter((e:Employee)=>e.serviceIds.includes(f.serviceId)), [f.serviceId, employees]);
-  const slots = useMemo(() => {
-    if (!f.employeeId||!f.date) return [];
-    const emp = employees.find((e:Employee)=>e.id===f.employeeId);
-    const sc = emp?.schedule[getDK(f.date)];
-    if (!sc) return [];
-    const taken = appointments.filter((a:Appointment)=>a.employeeId===f.employeeId&&a.date===f.date&&a.status!=="cancelled").map((a:Appointment)=>a.time);
-    if (taken.length>=emp.maxPerDay) return [];
-    const res: string[] = [];
-    let [sh,sm] = sc.start.split(":").map(Number);
-    const [eh,em] = sc.end.split(":").map(Number);
-    while (sh*60+sm+30<=eh*60+em) { const t=`${String(sh).padStart(2,"0")}:${String(sm).padStart(2,"0")}`; if(!taken.includes(t))res.push(t); sm+=30; if(sm>=60){sh++;sm-=60;} }
-    return res;
-  }, [f.employeeId, f.date, appointments, employees]);
-  const submit = () => {
-    if (!f.customerName||!f.customerPhone||!f.serviceId||!f.employeeId||!f.date||!f.time) { setErr("Vui lòng điền đầy đủ thông tin"); return; }
-    if (appointments.find((a:Appointment)=>a.employeeId===f.employeeId&&a.date===f.date&&a.time===f.time&&a.status!=="cancelled")) { setErr("Khung giờ đã có người đặt"); return; }
-    onSave({ id:"a"+Date.now(), ...f, status:"pending" });
-  };
-  return (
-    <div className="overlay" onClick={e=>e.target===e.currentTarget&&onClose()}>
-      <div className="modal">
-        <div className="row" style={{ justifyContent:"space-between", marginBottom:20 }}>
-          <h3 style={{ fontSize:18, fontWeight:700 }}>Đặt lịch hẹn</h3>
-          <button onClick={onClose} style={{ background:"none", border:"none", fontSize:20, color:"#aaa", cursor:"pointer" }}>×</button>
-        </div>
-        {err&&<div style={{ background:"#fee2e2", border:"1px solid #fecaca", borderRadius:8, padding:"9px 12px", fontSize:13, color:"#dc2626", marginBottom:14 }}>{err}</div>}
-        <div className="grid2">
-          <div><label>Họ tên *</label><input value={f.customerName} onChange={e=>F("customerName",e.target.value)} placeholder="Nguyễn Văn A"/></div>
-          <div><label>Điện thoại *</label><input value={f.customerPhone} onChange={e=>F("customerPhone",e.target.value)} placeholder="0901234567"/></div>
-        </div>
-        <div style={{ marginTop:14 }}><label>Dịch vụ *</label>
-          <select value={f.serviceId} onChange={e=>{F("serviceId",e.target.value);F("employeeId","");F("time","");}}>
-            <option value="">-- Chọn dịch vụ --</option>
-            {services.map((s:Service)=><option key={s.id} value={s.id}>{s.name} — {fmt(s.price)} ({s.duration}p)</option>)}
-          </select>
-        </div>
-        <div style={{ marginTop:14 }}><label>Nhân viên *</label>
-          <select value={f.employeeId} onChange={e=>{F("employeeId",e.target.value);F("time","");}} disabled={!f.serviceId}>
-            <option value="">-- Chọn nhân viên --</option>
-            {avail.map((e:Employee)=><option key={e.id} value={e.id}>{e.name} — {e.role}</option>)}
-          </select>
-        </div>
-        <div className="grid2" style={{ marginTop:14 }}>
-          <div><label>Ngày hẹn *</label><input type="date" value={f.date} onChange={e=>{F("date",e.target.value);F("time","");}}/></div>
-          <div><label>Giờ hẹn *</label>
-            {f.employeeId&&f.date ? (slots.length ? <select value={f.time} onChange={e=>F("time",e.target.value)}><option value="">-- Chọn giờ --</option>{slots.map((t:string)=><option key={t} value={t}>{t}</option>)}</select> : <div style={{ padding:"9px 12px", fontSize:13, color:"#dc2626", background:"#fee2e2", borderRadius:8 }}>Không còn chỗ</div>) : <input disabled placeholder="Chọn nhân viên & ngày"/>}
-          </div>
-        </div>
-        <div style={{ marginTop:14 }}><label>Ghi chú</label><textarea value={f.notes} onChange={e=>F("notes",e.target.value)} rows={2} placeholder="Yêu cầu đặc biệt..."/></div>
-        <div className="row" style={{ justifyContent:"flex-end", gap:8, marginTop:20 }}>
-          <button className="btn btn-outline" onClick={onClose}>Hủy</button>
-          <button className="btn btn-dark" onClick={submit}>Xác nhận</button>
-        </div>
-      </div>
-    </div>
-  );
-}
+// ── SERVICES ──
+function Services() {
+  const dispatch = useAppDispatch(); const services = useServices();
+  const [modal, setModal] = useState<Service|"new"|null>(null);
+  const cats = [...new Set(services.map(s=>s.cat))];
 
-// ── Employee Modal ─────────────────────────────────────
-function EmpModal({ services, editing, onClose, onSave }: any) {
-  const [f, setF] = useState<Employee>(editing||{ id:"e"+Date.now(), name:"", role:"", maxPerDay:8, serviceIds:[], schedule:{mon:null,tue:null,wed:null,thu:null,fri:null,sat:null,sun:null} });
-  const toggleDay = (dk:string) => setF(p=>({...p, schedule:{...p.schedule,[dk]:p.schedule[dk]?null:{start:"09:00",end:"17:00"}}}));
-  const toggleSvc = (id:string) => setF(p=>({...p, serviceIds:p.serviceIds.includes(id)?p.serviceIds.filter(s=>s!==id):[...p.serviceIds,id]}));
   return (
-    <div className="overlay" onClick={e=>e.target===e.currentTarget&&onClose()}>
-      <div className="modal" style={{ maxWidth:580 }}>
-        <div className="row" style={{ justifyContent:"space-between", marginBottom:20 }}>
-          <h3 style={{ fontSize:18, fontWeight:700 }}>{editing?"Sửa nhân viên":"Thêm nhân viên"}</h3>
-          <button onClick={onClose} style={{ background:"none", border:"none", fontSize:20, color:"#aaa", cursor:"pointer" }}>×</button>
-        </div>
-        <div className="grid2">
-          <div><label>Họ tên *</label><input value={f.name} onChange={e=>setF(p=>({...p,name:e.target.value}))}/></div>
-          <div><label>Chuyên môn</label><input value={f.role} onChange={e=>setF(p=>({...p,role:e.target.value}))}/></div>
-        </div>
-        <div style={{ marginTop:14 }}><label>Tối đa khách/ngày</label><input type="number" min={1} value={f.maxPerDay} onChange={e=>setF(p=>({...p,maxPerDay:+e.target.value}))}/></div>
-        <div style={{ marginTop:16 }}>
-          <label style={{ marginBottom:8 }}>Lịch làm việc</label>
-          <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
-            {DAY_KEYS.map((dk,i)=>(
-              <div key={dk} className="row" style={{ gap:10 }}>
-                <button onClick={()=>toggleDay(dk)} style={{ width:34, padding:"5px 0", borderRadius:6, border:`1.5px solid ${f.schedule[dk]?"#1a1a1a":"#e2e0db"}`, background:f.schedule[dk]?"#1a1a1a":"#fff", color:f.schedule[dk]?"#fff":"#ccc", fontSize:11, fontWeight:700, cursor:"pointer", flexShrink:0 }}>{DAY_LABELS[i]}</button>
-                {f.schedule[dk]&&<><input type="time" value={f.schedule[dk]!.start} onChange={e=>setF(p=>({...p,schedule:{...p.schedule,[dk]:{...p.schedule[dk]!,start:e.target.value}}}))} style={{ width:110 }}/><span style={{ color:"#bbb" }}>–</span><input type="time" value={f.schedule[dk]!.end} onChange={e=>setF(p=>({...p,schedule:{...p.schedule,[dk]:{...p.schedule[dk]!,end:e.target.value}}}))} style={{ width:110 }}/></>}
-              </div>
+    <div>
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:18 }}>
+        <h2 style={{ fontSize:22, fontWeight:700, margin:0 }}>Dịch vụ ({services.length})</h2>
+        <Btn onClick={()=>setModal("new")}>+ Thêm dịch vụ</Btn>
+      </div>
+      {cats.map(cat=>(
+        <div key={cat} style={{ marginBottom:20 }}>
+          <div style={{ fontSize:11, fontWeight:700, color:"#9ca3af", textTransform:"uppercase", letterSpacing:1, marginBottom:8 }}>{cat}</div>
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(240px,1fr))", gap:12 }}>
+            {services.filter(s=>s.cat===cat).map(s=>(
+              <Card key={s.id} style={{ padding:14 }}>
+                <div style={{ fontWeight:700, marginBottom:6 }}>{s.name}</div>
+                <div style={{ fontSize:12, color:"#6b7280", marginBottom:10 }}>⏱ {s.dur} phút · 💰 {fmtMoney(s.price)}</div>
+                <div style={{ display:"flex", gap:6 }}>
+                  <Btn size="sm" variant="ghost" onClick={()=>setModal(s)}>Sửa</Btn>
+                  <Btn size="sm" variant="danger" onClick={()=>dispatch(deleteService(s.id))}>Xóa</Btn>
+                </div>
+              </Card>
             ))}
           </div>
         </div>
-        <div style={{ marginTop:16 }}>
-          <label style={{ marginBottom:8 }}>Dịch vụ phụ trách</label>
-          <div className="row" style={{ gap:6, flexWrap:"wrap" }}>
-            {services.map((s:Service)=><button key={s.id} onClick={()=>toggleSvc(s.id)} style={{ padding:"5px 12px", borderRadius:20, fontSize:12, fontWeight:500, border:`1.5px solid ${f.serviceIds.includes(s.id)?"#1a1a1a":"#e2e0db"}`, background:f.serviceIds.includes(s.id)?"#1a1a1a":"#fff", color:f.serviceIds.includes(s.id)?"#fff":"#666", cursor:"pointer" }}>{s.name}</button>)}
-          </div>
-        </div>
-        <div className="row" style={{ justifyContent:"flex-end", gap:8, marginTop:20 }}>
-          <button className="btn btn-outline" onClick={onClose}>Hủy</button>
-          <button className="btn btn-dark" onClick={()=>f.name&&onSave(f)}>Lưu</button>
-        </div>
-      </div>
+      ))}
+      {modal && <ServiceModal svc={modal==="new"?null:modal} onClose={()=>setModal(null)} />}
     </div>
   );
 }
 
-// ── Service Modal ──────────────────────────────────────
-function SvcModal({ editing, onClose, onSave }: any) {
-  const [f, setF] = useState<Service>(editing||{ id:"s"+Date.now(), name:"", category:"Tóc", price:0, duration:30 });
+function ServiceModal({ svc, onClose }: { svc: Service|null; onClose: ()=>void }) {
+  const dispatch = useAppDispatch();
+  const [form, setForm] = useState({ name:svc?.name||"", cat:svc?.cat||"", dur:svc?.dur||30, price:svc?.price||100000 });
+  function save() {
+    if (!form.name) return;
+    const data: Service = { id:svc?.id||uid("s"), ...form };
+    svc ? dispatch(updateService(data)) : dispatch(addService(data));
+    onClose();
+  }
   return (
-    <div className="overlay" onClick={e=>e.target===e.currentTarget&&onClose()}>
-      <div className="modal">
-        <div className="row" style={{ justifyContent:"space-between", marginBottom:20 }}>
-          <h3 style={{ fontSize:18, fontWeight:700 }}>{editing?"Sửa dịch vụ":"Thêm dịch vụ"}</h3>
-          <button onClick={onClose} style={{ background:"none", border:"none", fontSize:20, color:"#aaa", cursor:"pointer" }}>×</button>
-        </div>
-        <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
-          <div><label>Tên dịch vụ *</label><input value={f.name} onChange={e=>setF(p=>({...p,name:e.target.value}))}/></div>
-          <div><label>Danh mục</label><select value={f.category} onChange={e=>setF(p=>({...p,category:e.target.value}))}>{["Tóc","Spa","Y tế","Làm đẹp","Sửa chữa"].map(c=><option key={c} value={c}>{c}</option>)}</select></div>
-          <div className="grid2">
-            <div><label>Giá (VNĐ)</label><input type="number" min={0} value={f.price} onChange={e=>setF(p=>({...p,price:+e.target.value}))}/></div>
-            <div><label>Thời gian (phút)</label><input type="number" min={15} step={15} value={f.duration} onChange={e=>setF(p=>({...p,duration:+e.target.value}))}/></div>
-          </div>
-        </div>
-        <div className="row" style={{ justifyContent:"flex-end", gap:8, marginTop:20 }}>
-          <button className="btn btn-outline" onClick={onClose}>Hủy</button>
-          <button className="btn btn-dark" onClick={()=>f.name&&onSave(f)}>Lưu</button>
-        </div>
+    <Modal title={svc?"Sửa dịch vụ":"Thêm dịch vụ"} onClose={onClose} width={420}>
+      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
+        <Input label="Tên dịch vụ *" value={form.name} onChange={e=>setForm(f=>({...f,name:e.target.value}))} placeholder="Cắt tóc nam" />
+        <Input label="Danh mục" value={form.cat} onChange={e=>setForm(f=>({...f,cat:e.target.value}))} placeholder="Tóc, Spa..." />
+        <Input label="Thời gian (phút)" type="number" value={form.dur} onChange={e=>setForm(f=>({...f,dur:+e.target.value}))} />
+        <Input label="Giá (đồng)" type="number" value={form.price} onChange={e=>setForm(f=>({...f,price:+e.target.value}))} />
       </div>
+      <div style={{ display:"flex", gap:10, marginTop:4 }}>
+        <Btn onClick={save}>Lưu</Btn>
+        <Btn variant="ghost" onClick={onClose}>Hủy</Btn>
+      </div>
+    </Modal>
+  );
+}
+
+// ── REVIEWS ──
+function ReviewModal({ appt, onClose }: { appt: Appointment; onClose: ()=>void }) {
+  const dispatch = useAppDispatch(); const services = useServices(); const employees = useEmployees();
+  const [rating, setRating] = useState(5); const [comment, setComment] = useState("");
+  function submit() {
+    dispatch(addReview({ id:uid("r"), apptId:appt.id, empId:appt.empId, svcId:appt.svcId, customer:appt.name, rating, comment, reply:"", createdAt:new Date().toISOString() }));
+    onClose();
+  }
+  return (
+    <Modal title="Đánh giá dịch vụ" onClose={onClose} width={420}>
+      <div style={{ textAlign:"center", marginBottom:16 }}>
+        <div style={{ fontSize:13, color:"#6b7280", marginBottom:8 }}>{services.find(s=>s.id===appt.svcId)?.name} với {employees.find(e=>e.id===appt.empId)?.name}</div>
+        <Stars rating={rating} size={32} interactive onChange={setRating} />
+        <div style={{ fontSize:12, color:"#f59e0b", marginTop:4, fontWeight:600 }}>{RATING_LABELS[rating]}</div>
+      </div>
+      <div style={{ marginBottom:12 }}>
+        <label style={{ display:"block", fontSize:12, fontWeight:500, color:"#6b7280", marginBottom:4 }}>Nhận xét</label>
+        <textarea value={comment} onChange={e=>setComment(e.target.value)} rows={3} placeholder="Chia sẻ trải nghiệm..."
+          style={{ width:"100%", padding:"8px 10px", border:"1px solid #d1d5db", borderRadius:8, fontSize:13, fontFamily:"inherit", resize:"vertical" }} />
+      </div>
+      <div style={{ display:"flex", gap:10 }}>
+        <Btn onClick={submit}>Gửi đánh giá</Btn>
+        <Btn variant="ghost" onClick={onClose}>Hủy</Btn>
+      </div>
+    </Modal>
+  );
+}
+
+function Reviews() {
+  const dispatch = useAppDispatch();
+  const reviews = useReviews(); const employees = useEmployees();
+  const services = useServices(); const appointments = useAppointments();
+  const [replyId, setReplyId] = useState<string|null>(null);
+  const [replyText, setReplyText] = useState("");
+  const [reviewAppt, setReviewAppt] = useState<Appointment|null>(null);
+
+  const noReview = appointments.filter(a=>a.status==="completed" && !reviews.find(r=>r.apptId===a.id));
+
+  return (
+    <div>
+      <h2 style={{ fontSize:22, fontWeight:700, marginBottom:18 }}>Đánh giá ({reviews.length})</h2>
+      {noReview.length > 0 && (
+        <Card style={{ borderColor:"#fde68a", background:"#fffbeb", marginBottom:16 }}>
+          <div style={{ fontWeight:700, color:"#d97706", marginBottom:8 }}>⏳ Lịch hẹn chờ đánh giá ({noReview.length})</div>
+          <div style={{ display:"flex", flexWrap:"wrap", gap:8 }}>
+            {noReview.slice(0,5).map(a=>(
+              <div key={a.id} style={{ fontSize:12, background:"#fff", padding:"5px 10px", borderRadius:8, border:"1px solid #e5e7eb" }}>
+                {a.name} · {services.find(s=>s.id===a.svcId)?.name}
+                <button onClick={()=>setReviewAppt(a)} style={{ marginLeft:8, padding:"2px 8px", background:"#fffbeb", color:"#d97706", border:"1px solid #fde68a", borderRadius:6, cursor:"pointer", fontSize:11, fontWeight:600 }}>⭐ Đánh giá</button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+      {[...reviews].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).map(r=>{
+        const emp = employees.find(e=>e.id===r.empId); const svc = services.find(s=>s.id===r.svcId);
+        return (
+          <Card key={r.id} style={{ marginBottom:12 }}>
+            <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start" }}>
+              <div style={{ display:"flex", gap:10, alignItems:"center" }}>
+                <div style={{ width:34,height:34,borderRadius:"50%",background:"#f3f4f6",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:700 }}>{r.customer[0]}</div>
+                <div>
+                  <div style={{ fontWeight:600 }}>{r.customer}</div>
+                  <div style={{ fontSize:12,color:"#9ca3af" }}>{svc?.name} · {emp?.name}</div>
+                </div>
+              </div>
+              <Stars rating={r.rating} size={15} />
+            </div>
+            <div style={{ marginTop:10, fontSize:13 }}>{r.comment}</div>
+            {r.reply
+              ? <div style={{ marginTop:10, padding:"8px 12px", background:"#eff6ff", borderRadius:8, borderLeft:"3px solid #2563eb", fontSize:12 }}>
+                  <span style={{ color:"#2563eb", fontWeight:600 }}>Phản hồi từ {emp?.name}: </span>{r.reply}
+                </div>
+              : replyId===r.id
+                ? <div style={{ marginTop:10, display:"flex", gap:8 }}>
+                    <input value={replyText} onChange={e=>setReplyText(e.target.value)} placeholder="Nhập phản hồi..." style={{ flex:1,padding:"7px 10px",border:"1px solid #d1d5db",borderRadius:8,fontSize:13 }} />
+                    <Btn size="sm" onClick={()=>{dispatch(replyReview({id:r.id,reply:replyText}));setReplyId(null);}}>Gửi</Btn>
+                    <Btn size="sm" variant="ghost" onClick={()=>setReplyId(null)}>Hủy</Btn>
+                  </div>
+                : <button onClick={()=>{setReplyId(r.id);setReplyText("");}} style={{ marginTop:10,background:"none",border:"1px solid #e5e7eb",padding:"4px 12px",borderRadius:6,cursor:"pointer",fontSize:12,color:"#6b7280" }}>💬 Phản hồi</button>
+            }
+          </Card>
+        );
+      })}
+      {reviewAppt && <ReviewModal appt={reviewAppt} onClose={()=>setReviewAppt(null)} />}
     </div>
   );
 }
 
-// ── Review Modal ───────────────────────────────────────
-function ReviewModal({ appt, employees, services, onClose, onSave }: any) {
-  const [rating, setRating] = useState(5); const [hover, setHover] = useState(0); const [comment, setComment] = useState("");
-  const emp = employees.find((e:Employee)=>e.id===appt.employeeId);
-  const svc = services.find((s:Service)=>s.id===appt.serviceId);
-  return (
-    <div className="overlay" onClick={e=>e.target===e.currentTarget&&onClose()}>
-      <div className="modal">
-        <div className="row" style={{ justifyContent:"space-between", marginBottom:20 }}>
-          <h3 style={{ fontSize:18, fontWeight:700 }}>Đánh giá dịch vụ</h3>
-          <button onClick={onClose} style={{ background:"none", border:"none", fontSize:20, color:"#aaa", cursor:"pointer" }}>×</button>
-        </div>
-        <div style={{ padding:"12px 14px", background:"#f8f7f4", borderRadius:8, marginBottom:20 }}>
-          <div style={{ fontWeight:600 }}>{svc?.name}</div>
-          <div style={{ fontSize:12, color:"#999", marginTop:2 }}>{emp?.name} · {fmtDate(appt.date)} {appt.time}</div>
-        </div>
-        <div style={{ textAlign:"center", marginBottom:20 }}>
-          <div style={{ fontSize:11, fontWeight:700, color:"#bbb", textTransform:"uppercase", letterSpacing:".06em", marginBottom:10 }}>Số sao</div>
-          <div style={{ display:"flex", gap:6, justifyContent:"center" }}>
-            {[1,2,3,4,5].map(s=><button key={s} onMouseEnter={()=>setHover(s)} onMouseLeave={()=>setHover(0)} onClick={()=>setRating(s)} style={{ background:"none", border:"none", fontSize:28, cursor:"pointer", color:s<=(hover||rating)?"#f59e0b":"#ddd", transition:"all .1s", transform:s<=(hover||rating)?"scale(1.15)":"scale(1)" }}>★</button>)}
-          </div>
-          <div style={{ fontSize:13, color:"#888", marginTop:6 }}>{["","Tệ","Không tốt","Bình thường","Tốt","Xuất sắc"][rating]}</div>
-        </div>
-        <div><label>Nhận xét</label><textarea value={comment} onChange={e=>setComment(e.target.value)} rows={3} placeholder="Chia sẻ trải nghiệm..."/></div>
-        <div className="row" style={{ justifyContent:"flex-end", gap:8, marginTop:20 }}>
-          <button className="btn btn-outline" onClick={onClose}>Hủy</button>
-          <button className="btn btn-dark" onClick={()=>onSave({ id:"r"+Date.now(), appointmentId:appt.id, employeeId:appt.employeeId, customerName:appt.customerName, rating, comment })}>Gửi đánh giá</button>
-        </div>
-      </div>
+// ── STATS ──
+function Stats() {
+  const services = useServices(); const employees = useEmployees();
+  const appointments = useAppointments();
+  const completed = appointments.filter(a=>a.status==="completed");
+  const revenue = completed.reduce((s,a)=>s+(services.find(sv=>sv.id===a.svcId)?.price||0),0);
+  const bySvc = services.map(s=>{ const d=completed.filter(a=>a.svcId===s.id); return{name:s.name,count:d.length,rev:d.length*s.price}; }).sort((a,b)=>b.rev-a.rev);
+  const byEmp = employees.map(e=>{ const d=completed.filter(a=>a.empId===e.id); const rev=d.reduce((s,a)=>s+(services.find(sv=>sv.id===a.svcId)?.price||0),0); return{...e,count:d.length,rev}; }).sort((a,b)=>b.rev-a.rev);
+  const maxSvc = Math.max(...bySvc.map(s=>s.rev), 1);
+  const maxEmp = Math.max(...byEmp.map(e=>e.rev), 1);
+
+  const Bar = ({ pct, color="#2563eb" }: { pct:number; color?:string }) => (
+    <div style={{ height:6, background:"#f3f4f6", borderRadius:4, overflow:"hidden", marginTop:4 }}>
+      <div style={{ height:"100%", width:`${pct}%`, background:color, borderRadius:4, transition:"width .5s" }} />
     </div>
+  );
+
+  return (
+    <div>
+      <h2 style={{ fontSize:22, fontWeight:700, marginBottom:18 }}>Thống kê</h2>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:14, marginBottom:16 }}>
+        {[
+          { label:"Tổng lịch hẹn",  value:appointments.length,  color:"#2563eb" },
+          { label:"Hoàn thành",      value:completed.length,     color:"#16a34a" },
+          { label:"Tổng doanh thu",  value:fmtMoney(revenue),    color:"#d97706" },
+        ].map(c=>(
+          <Card key={c.label} style={{ textAlign:"center" }}>
+            <div style={{ fontSize:26, fontWeight:700, color:c.color }}>{c.value}</div>
+            <div style={{ fontSize:12, color:"#6b7280", marginTop:4 }}>{c.label}</div>
+          </Card>
+        ))}
+      </div>
+      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:14, marginBottom:14 }}>
+        <Card>
+          <div style={{ fontWeight:700, marginBottom:12 }}>Theo trạng thái</div>
+          {Object.entries(STATUS_CFG).map(([k,v])=>{ const c=appointments.filter(a=>a.status===k).length; return(
+            <div key={k} style={{ marginBottom:10 }}>
+              <div style={{ display:"flex", justifyContent:"space-between", fontSize:13, marginBottom:2 }}><span>{v.label}</span><b>{c}</b></div>
+              <Bar pct={appointments.length?c/appointments.length*100:0} color={v.color} />
+            </div>
+          );})}
+        </Card>
+        <Card>
+          <div style={{ fontWeight:700, marginBottom:12 }}>Doanh thu theo dịch vụ</div>
+          {bySvc.map(s=>(
+            <div key={s.name} style={{ marginBottom:10 }}>
+              <div style={{ display:"flex", justifyContent:"space-between", fontSize:13, marginBottom:2 }}><span>{s.name}</span><b style={{ color:"#16a34a" }}>{fmtMoney(s.rev)}</b></div>
+              <Bar pct={s.rev/maxSvc*100} color="#16a34a" />
+            </div>
+          ))}
+        </Card>
+      </div>
+      <Card>
+        <div style={{ fontWeight:700, marginBottom:12 }}>Hiệu suất nhân viên</div>
+        <table style={{ width:"100%", borderCollapse:"collapse", fontSize:13 }}>
+          <thead><tr style={{ borderBottom:"1px solid #e5e7eb" }}>
+            {["Nhân viên","Lịch xong","Doanh thu","Tỉ lệ"].map(h=><th key={h} style={{ padding:"6px 10px", textAlign:"left", fontSize:11, fontWeight:600, color:"#9ca3af" }}>{h}</th>)}
+          </tr></thead>
+          <tbody>
+            {byEmp.map((e,i)=>(
+              <tr key={e.id} style={{ borderBottom:"1px solid #f3f4f6" }}>
+                <td style={{ padding:"10px 10px" }}>
+                  <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+                    <div style={{ width:26,height:26,borderRadius:"50%",background:"#eff6ff",color:"#2563eb",display:"flex",alignItems:"center",justifyContent:"center",fontSize:9,fontWeight:700 }}>{e.avatar}</div>
+                    {e.name} {i===0&&<span style={{ color:"#f59e0b" }}>👑</span>}
+                  </div>
+                </td>
+                <td style={{ padding:"10px" }}>{e.count}</td>
+                <td style={{ padding:"10px", fontWeight:700, color:"#16a34a" }}>{fmtMoney(e.rev)}</td>
+                <td style={{ padding:"10px", width:160 }}><Bar pct={e.rev/maxEmp*100} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────
+// APP SHELL (simple tab-based routing, no react-router needed)
+// ─────────────────────────────────────────────
+const NAV_ITEMS = [
+  { id:"dashboard",    icon:"⚡", label:"Dashboard"  },
+  { id:"booking",      icon:"➕", label:"Đặt lịch"   },
+  { id:"appointments", icon:"📋", label:"Lịch hẹn"   },
+  { id:"employees",    icon:"👤", label:"Nhân viên"  },
+  { id:"services",     icon:"✂️", label:"Dịch vụ"    },
+  { id:"reviews",      icon:"⭐", label:"Đánh giá"   },
+  { id:"stats",        icon:"📊", label:"Thống kê"   },
+];
+
+function AppShell() {
+  const [page, setPage] = useState("dashboard");
+  const pages: Record<string, React.ReactNode> = {
+    dashboard:    <Dashboard onNav={setPage} />,
+    booking:      <Booking />,
+    appointments: <Appointments />,
+    employees:    <Employees />,
+    services:     <Services />,
+    reviews:      <Reviews />,
+    stats:        <Stats />,
+  };
+  return (
+    <div style={{ display:"flex", minHeight:"100vh", fontFamily:"-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif", background:"#f5f7fa", fontSize:14 }}>
+      {/* Sidebar */}
+      <aside style={{ width:185, background:"#fff", borderRight:"1px solid #e5e7eb", position:"fixed", top:0, bottom:0, left:0, display:"flex", flexDirection:"column" }}>
+        <div style={{ padding:"16px 16px 14px", borderBottom:"1px solid #e5e7eb" }}>
+          <div style={{ fontSize:17, fontWeight:700, color:"#2563eb" }}>📅 BookEase</div>
+          <div style={{ fontSize:11, color:"#9ca3af", marginTop:2 }}>Quản lý lịch hẹn</div>
+        </div>
+        <nav style={{ flex:1, padding:"8px 0" }}>
+          {NAV_ITEMS.map(n=>(
+            <button key={n.id} onClick={()=>setPage(n.id)} style={{
+              width:"100%", textAlign:"left", padding:"9px 16px", border:"none", cursor:"pointer", fontSize:13, display:"flex", alignItems:"center", gap:8,
+              borderLeft:`3px solid ${page===n.id?"#2563eb":"transparent"}`,
+              background: page===n.id?"#eff6ff":"transparent",
+              color:      page===n.id?"#2563eb":"#6b7280",
+              fontWeight: page===n.id?600:400,
+            }}>
+              {n.icon} {n.label}
+            </button>
+          ))}
+        </nav>
+        <div style={{ padding:"10px 16px", borderTop:"1px solid #e5e7eb", fontSize:10, color:"#9ca3af" }}>
+          Redux + LocalStorage
+        </div>
+      </aside>
+      {/* Main */}
+      <main style={{ marginLeft:185, flex:1, padding:28 }}>
+        {pages[page]}
+      </main>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────
+// EXPORT
+// ─────────────────────────────────────────────
+export default function App() {
+  return (
+    <Provider store={store}>
+      <AppShell />
+    </Provider>
   );
 }
