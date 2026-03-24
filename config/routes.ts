@@ -42,20 +42,20 @@
 		icon: 'OrderedListOutlined',
 		component: './TodoList',
 	},
+	{
+		path: '/bai1',
+		name: 'Bài 1 - Đoán số',
+		icon: 'SmileOutlined',
+		component: './bai1',
+	},
 
-	// DANH MUC HE THONG
-	// {
-	// 	name: 'DanhMuc',
-	// 	path: '/danh-muc',
-	// 	icon: 'copy',
-	// 	routes: [
-	// 		{
-	// 			name: 'ChucVu',
-	// 			path: 'chuc-vu',
-	// 			component: './DanhMuc/ChucVu',
-	// 		},
-	// 	],
-	// },
+	{
+		path:'/TH03',
+		name:'TH03',
+		icon:'SmileOutlined',
+		component: './TH03'
+
+	},
 
 	{
 		path: '/notification',
