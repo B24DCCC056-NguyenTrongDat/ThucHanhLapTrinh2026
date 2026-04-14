@@ -43,6 +43,12 @@
 		component: './TodoList',
 	},
 	{
+		path: '/TH07',
+		name: 'TH07',
+		icon: 'SmileOutlined',
+		component: './TH07',
+	},
+	{
 		name: 'Bài 1 - Đoán số',
 		icon: 'SmileOutlined',
 	},
