@@ -1,256 +1,179 @@
 import { useState } from "react";
 import {
-  Layout,
-  Card,
-  Row,
-  Col,
-  Button,
-  Select,
-  Slider,
-  Rate,
-  List,
-  InputNumber,
-  Statistic,
-  Progress,
-  Drawer,
-  Form,
-  Input,
+  Layout, Card, Row, Col, Typography, Divider, 
+  Table, Progress, Alert, Space, Statistic, InputNumber, Badge, Radio
 } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
-import { Pie } from "@ant-design/plots";
+import { 
+  DollarCircleOutlined, 
+  CalculatorOutlined,
+  RocketOutlined,
+  CoffeeOutlined
+} from "@ant-design/icons";
 
 const { Header, Content } = Layout;
-const { Option } = Select;
+const { Title, Text } = Typography;
 
-const dataDefault = [
-  {
-    id: 1,
-    name: "Đà Nẵng",
-    type: "biển",
-    price: 300,
-    rating: 4,
-    img: "https://picsum.photos/300/200",
-  },
-  {
-    id: 2,
-    name: "Sa Pa",
-    type: "núi",
-    price: 200,
-    rating: 4,
-    img: "https://picsum.photos/300/201",
-  },
-  {
-    id: 3,
-    name: "Hà Nội",
-    type: "thành phố",
-    price: 150,
-    rating: 5,
-    img: "https://picsum.photos/300/202",
-  },
-];
+export default function SamSonUltimatePlanner() {
+  // Cài đặt cố định
+  const numPeople = 4;
+  const budgetLimit = 3000000;
 
-export default function TH06() {
-  const [data, setData] = useState<any[]>(dataDefault);
-  const [filter, setFilter] = useState<string>("");
-  const [price, setPrice] = useState<number>(500);
-  const [plan, setPlan] = useState<any[]>([]);
-  const [budget, setBudget] = useState<number>(1000);
-  const [open, setOpen] = useState<boolean>(false);
+  // State quản lý các lựa chọn
+  const [days, setDays] = useState<number>(2);
+  const [nights, setNights] = useState<number>(1);
+  const [playTrips, setPlayTrips] = useState<number>(1); 
+  const [foodType, setFoodType] = useState<number>(50000); // Mặc định 50k
 
-  const filtered = data.filter(
-    (item) =>
-      (!filter || item.type === filter) && item.price <= price
-  );
+  // Đơn giá cố định
+  const PRICE_PER_DAY = 300000;
+  const PRICE_PER_NIGHT = 500000;
+  const PRICE_PER_PLAY = 100000; 
 
-  const total = plan.reduce((sum, item) => sum + item.price, 0);
+  // LOGIC TÍNH TOÁN
+  // Giả định số bữa ăn chính = số ngày ở (ví dụ 2 ngày thì 2 bữa chính)
+  const numMeals = days; 
+  const hotelCost = (days * PRICE_PER_DAY) + (nights * PRICE_PER_NIGHT);
+  const playCost = playTrips * PRICE_PER_PLAY * numPeople;
+  const foodCost = foodType * numPeople * numMeals;
+  
+  const totalSpent = hotelCost + playCost + foodCost;
+  const balance = budgetLimit - totalSpent;
 
-  const chartData = [
-    { type: "Ăn uống", value: total * 0.3 },
-    { type: "Di chuyển", value: total * 0.4 },
-    { type: "Lưu trú", value: total * 0.3 },
+  const dataSource = [
+    {
+      key: '1',
+      service: 'Khách sạn (Ngày + Đêm)',
+      details: `${days} ngày, ${nights} đêm`,
+      total: hotelCost
+    },
+    {
+      key: '2',
+      service: 'Vui chơi Sun World',
+      details: `${playTrips} lượt x 4 người`,
+      total: playCost
+    },
+    {
+      key: '3',
+      service: `Tiền ăn (${foodType === 200000 ? 'Hải sản' : 'Bình thường'})`,
+      details: `${numMeals} bữa x 4 người`,
+      total: foodCost
+    }
   ];
 
-  const config = {
-    data: chartData,
-    angleField: "value",
-    colorField: "type",
-    label: {
-      type: "inner",
+  const columns = [
+    { title: 'Hạng mục', dataIndex: 'service', key: 'service' },
+    { title: 'Chi tiết', dataIndex: 'details', key: 'details' },
+    { 
+      title: 'Thành tiền', 
+      dataIndex: 'total', 
+      key: 'total', 
+      render: (val: number) => <Text strong>{val.toLocaleString()}đ</Text> 
     },
-  };
+  ];
 
   return (
-    <Layout>
-      {/* HEADER */}
-      <Header style={{ color: "#fff", fontSize: 20 }}>
-        🌍 Travel Planner
+    <Layout style={{ minHeight: "100vh", backgroundColor: "#f4f7f9" }}>
+      <Header style={{ background: "#001529", padding: "15px 0", height: "auto" }}>
+        <div style={{ textAlign: 'center' }}>
+          <Title level={3} style={{ color: "white", margin: 0 }}>
+            HỆ THỐNG QUẢN LÝ CHI PHÍ SẦM SƠN
+          </Title>
+          <Text style={{ color: "#aaa" }}>Ngân sách mục tiêu: 3.000.000đ</Text>
+        </div>
       </Header>
 
-      <Content style={{ padding: 20 }}>
-        {/* FILTER */}
-        <Card style={{ marginBottom: 20 }}>
-          <Row gutter={16}>
-            <Col xs={24} md={8}>
-              <Select
-                placeholder="Chọn loại"
-                style={{ width: "100%" }}
-                onChange={(value) => setFilter(value)}
-                allowClear
-              >
-                <Option value="biển">Biển</Option>
-                <Option value="núi">Núi</Option>
-                <Option value="thành phố">Thành phố</Option>
-              </Select>
-            </Col>
+      <Content style={{ padding: "20px", maxWidth: "1100px", margin: "0 auto" }}>
+        <Row gutter={[20, 20]}>
+          
+          {/* PHẦN ĐIỀU CHỈNH */}
+          <Col xs={24} md={10}>
+            <Card title={<span><CalculatorOutlined /> Thiết lập chuyến đi</span>} bordered={false}>
+              <Space direction="vertical" style={{ width: '100%' }} size="middle">
+                <div>
+                  <div style={{ marginBottom: 4 }}><Text strong>Thời gian lưu trú:</Text></div>
+                  <Space>
+                    <InputNumber min={1} addonBefore="Ngày" value={days} onChange={(v) => setDays(v || 1)} />
+                    <InputNumber min={0} addonBefore="Đêm" value={nights} onChange={(v) => setNights(v || 0)} />
+                  </Space>
+                </div>
 
-            <Col xs={24} md={8}>
-              <Slider
-                min={0}
-                max={500}
-                defaultValue={500}
-                onChange={(value) => setPrice(value as number)}
+                <div>
+                  <div style={{ marginBottom: 4 }}><Text strong>Số lượt vui chơi (100k/người):</Text></div>
+                  <InputNumber min={1} style={{ width: '100%' }} value={playTrips} onChange={(v) => setPlayTrips(v || 0)} />
+                </div>
+
+                <div>
+                  <div style={{ marginBottom: 8 }}><Text strong><CoffeeOutlined /> Chế độ ăn uống (mỗi người):</Text></div>
+                  <Radio.Group value={foodType} onChange={(e) => setFoodType(e.target.value)}>
+                    <Radio.Button value={50000}>Bình thường (50k)</Radio.Button>
+                    <Radio.Button value={200000}>Hải sản (200k)</Radio.Button>
+                  </Radio.Group>
+                </div>
+              </Space>
+
+              <Divider />
+              <Alert
+                message="Cách tính tiền ăn"
+                description={`Lấy ${numPeople} người x ${numMeals} bữa x ${foodType.toLocaleString()}đ.`}
+                type="info"
+                showIcon
               />
-            </Col>
+            </Card>
+          </Col>
 
-            <Col xs={24} md={8}>
-              <Button
-                type="primary"
-                icon={<PlusOutlined />}
-                onClick={() => setOpen(true)}
-                block
-              >
-                Thêm địa điểm
-              </Button>
-            </Col>
-          </Row>
-        </Card>
-
-        {/* DESTINATIONS */}
-        <Row gutter={[16, 16]}>
-          {filtered.map((item) => (
-            <Col xs={24} sm={12} md={8} key={item.id}>
-              <Card
-                hoverable
-                cover={<img src={item.img} alt="" />}
-                actions={[
-                  <Button
-                    onClick={() => setPlan([...plan, item])}
-                  >
-                    Thêm
-                  </Button>,
-                ]}
-              >
-                <Card.Meta
-                  title={item.name}
-                  description={item.type}
+          {/* PHẦN KẾT QUẢ */}
+          <Col xs={24} md={14}>
+            <Card title={<span><DollarCircleOutlined /> Tổng kết ngân sách</span>} bordered={false}>
+              <Table 
+                dataSource={dataSource} 
+                columns={columns} 
+                pagination={false} 
+                size="small" 
+              />
+              
+              <div style={{ 
+                marginTop: 25, 
+                padding: 20, 
+                background: balance < 0 ? '#fff2f0' : '#f6ffed', 
+                borderRadius: 8,
+                border: `1px solid ${balance < 0 ? '#ffccc7' : '#b7eb8f'}`
+              }}>
+                <Statistic 
+                  title="TỔNG CHI PHÍ DỰ KIẾN" 
+                  value={totalSpent} 
+                  precision={0} 
+                  valueStyle={{ color: balance < 0 ? '#cf1322' : '#3f8600' }}
+                  suffix="VNĐ" 
                 />
-                <Rate disabled defaultValue={item.rating} />
-                <div>{item.price}$</div>
-              </Card>
-            </Col>
-          ))}
+                <div style={{ marginTop: 10 }}>
+                  <Text strong>Còn lại trong quỹ 3tr: </Text>
+                  <Text strong style={{ color: balance < 0 ? '#cf1322' : '#3f8600', fontSize: '16px' }}>
+                    {balance.toLocaleString()}đ
+                  </Text>
+                </div>
+              </div>
+
+              <div style={{ marginTop: 20 }}>
+                <Text strong>Phần trăm ngân sách đã dùng:</Text>
+                <Progress 
+                  percent={Math.round((totalSpent / budgetLimit) * 100)} 
+                  status={balance < 0 ? "exception" : "active"}
+                  strokeColor={balance < 0 ? "#ff4d4f" : (totalSpent > 2500000 ? "#faad14" : "#52c41a")}
+                />
+              </div>
+            </Card>
+
+            <Card style={{ marginTop: 20 }}>
+              <Title level={5}><RocketOutlined /> Lời khuyên hệ thống:</Title>
+              {balance >= 0 ? (
+                <Badge status="success" text=" MAY VẪN ĐỦ" />
+              ) : (
+                <Badge status="error" text="ĐÉO ĐỦ RỒI" />
+              )}
+            </Card>
+          </Col>
         </Row>
-
-        {/* PLAN */}
-        <Card title="📅 Lịch trình" style={{ marginTop: 20 }}>
-          <List
-            dataSource={plan}
-            renderItem={(item, index) => (
-              <List.Item
-                actions={[
-                  <Button
-                    danger
-                    onClick={() =>
-                      setPlan(
-                        plan.filter((_, i) => i !== index)
-                      )
-                    }
-                  >
-                    Xóa
-                  </Button>,
-                ]}
-              >
-                {item.name} - {item.price}$
-              </List.Item>
-            )}
-          />
-        </Card>
-
-        {/* BUDGET */}
-        <Card title="💰 Ngân sách" style={{ marginTop: 20 }}>
-          <Row gutter={16}>
-            <Col span={8}>
-              <Statistic title="Tổng chi" value={total} />
-            </Col>
-
-            <Col span={8}>
-              <InputNumber
-                value={budget}
-                onChange={(v) => setBudget(v || 0)}
-              />
-            </Col>
-
-            <Col span={8}>
-              <Progress
-                percent={
-                  budget ? Math.min((total / budget) * 100, 100) : 0
-                }
-              />
-            </Col>
-          </Row>
-
-          <div style={{ marginTop: 20 }}>
-            <Pie {...config} />
-          </div>
-        </Card>
       </Content>
-
-      {/* DRAWER (FIXED: visible instead of open) */}
-      <Drawer
-        title="Thêm địa điểm"
-        visible={open}
-        onClose={() => setOpen(false)}
-      >
-        <Form
-          onFinish={(values: any) => {
-            setData([
-              ...data,
-              { ...values, id: Date.now() },
-            ]);
-            setOpen(false);
-          }}
-        >
-          <Form.Item
-            name="name"
-            rules={[{ required: true, message: "Nhập tên!" }]}
-          >
-            <Input placeholder="Tên địa điểm" />
-          </Form.Item>
-
-          <Form.Item name="type">
-            <Select placeholder="Loại">
-              <Option value="biển">Biển</Option>
-              <Option value="núi">Núi</Option>
-              <Option value="thành phố">Thành phố</Option>
-            </Select>
-          </Form.Item>
-
-          <Form.Item name="price">
-            <InputNumber
-              placeholder="Giá"
-              style={{ width: "100%" }}
-            />
-          </Form.Item>
-
-          <Form.Item name="rating">
-            <InputNumber min={1} max={5} />
-          </Form.Item>
-
-          <Button htmlType="submit" type="primary" block>
-            Lưu
-          </Button>
-        </Form>
-      </Drawer>
     </Layout>
   );
 }

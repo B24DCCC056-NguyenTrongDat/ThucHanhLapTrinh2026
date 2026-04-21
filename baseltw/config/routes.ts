@@ -1,100 +1,73 @@
 ﻿export default [
 	{
-		path: '/user',
-		layout: false,
-		routes: [
-			{
-				path: '/user/login',
-				layout: false,
-				name: 'login',
-				component: './user/Login',
-			},
-			{
-				path: '/user',
-				redirect: '/user/login',
-			},
-		],
+	  path: '/user',
+	  layout: false,
+	  routes: [
+		{
+		  path: '/user/login',
+		  layout: false,
+		  name: 'login',
+		  component: './user/Login',
+		},
+		{
+		  path: '/user',
+		  redirect: '/user/login',
+		},
+	  ],
 	},
-
-	///////////////////////////////////
-	// DEFAULT MENU
+  
 	{
-		path: '/dashboard',
-		name: 'Dashboard',
-		component: './TrangChu',
-		icon: 'HomeOutlined',
+	  path: '/dashboard',
+	  name: 'Dashboard',
+	  component: './TrangChu',
+	  icon: 'HomeOutlined',
 	},
+  
+	// ===== CÁC BÀI THỰC HÀNH =====
 	{
-		path: '/gioi-thieu',
-		name: 'About',
-		component: './TienIch/GioiThieu',
-		hideInMenu: true,
-	},
-	{
-		path: '/random-user',
-		name: 'RandomUser',
-		component: './RandomUser',
-		icon: 'ArrowsAltOutlined',
+	  path: '/TH01',
+	  name: 'TH01',
+	  component: './TH01',
 	},
 	{
-		path: '/todo-list',
-		name: 'TodoList',
-		icon: 'OrderedListOutlined',
-		component: './TodoList',
+	  path: '/TH02',
+	  name: 'TH02',
+	  component: './TH02',
 	},
 	{
-		path: '/TH07',
-		name: 'TH07',
-		icon: 'SmileOutlined',
-		component: './TH07',
+	  path: '/TH03',
+	  name: 'TH03',
+	  component: './TH03',
 	},
 	{
-		name: 'Bài 1 - Đoán số',
-		icon: 'SmileOutlined',
-	},
-
-	{
-		name:'TH03',
-		icon:'SmileOutlined',
-
-	},
-
-	{
-		path: '/notification',
-		routes: [
-			{
-				path: './subscribe',
-				exact: true,
-				component: './ThongBao/Subscribe',
-			},
-			{
-				path: './check',
-				exact: true,
-				component: './ThongBao/Check',
-			},
-			{
-				path: './',
-				exact: true,
-				component: './ThongBao/NotifOneSignal',
-			},
-		],
-		layout: false,
-		hideInMenu: true,
+	  path: '/TH04',
+	  name: 'TH04',
+	  component: './TH04',
 	},
 	{
-		path: '/',
+	  path: '/TH05',
+	  name: 'TH05',
+	  component: './TH05',
 	},
 	{
-		path: '/403',
-		component: './exception/403/403Page',
-		layout: false,
+	  path: '/TH06',
+	  name: 'TH06',
+	  component: './TH06',
 	},
 	{
-		path: '/hold-on',
-		component: './exception/DangCapNhat',
-		layout: false,
+	  path: '/TH07',
+	  name: 'TH07',
+	  component: './TH07',
 	},
+  
+	// TRANG MẶC ĐỊNH
 	{
-		component: './exception/404',
+	  path: '/',
+	  redirect: '/TH01',
 	},
-];
+  
+	// 404
+	{
+	  component: './exception/404',
+	},
+  ];

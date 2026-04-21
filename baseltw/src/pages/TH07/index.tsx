@@ -1,294 +1,229 @@
 import { useState } from "react";
 import {
-  Table,
-  Button,
-  Input,
-  Select,
-  Modal,
-  Form,
-  InputNumber,
-  message,
-  Tag,
-  Space,
-  Avatar,
+  Layout,
+  Menu,
   Card,
+  Row,
+  Col,
+  Input,
+  Tag,
+  Button,
+  Table,
+  Typography,
+  Space,
 } from "antd";
 
-const { Option } = Select;
+const { Header, Content } = Layout;
+const { Title, Text } = Typography;
 
-const teachers = [
-  "Nguyễn Văn A",
-  "Trần Thị B",
-  "Lê Văn C",
-  "Phạm Thị D",
-  "Hoàng Văn E",
-];
-
-const statusMap: any = {
-  OPEN: { text: "Đang mở", color: "green" },
-  CLOSED: { text: "Đã kết thúc", color: "red" },
-  PAUSED: { text: "Tạm dừng", color: "orange" },
+// ================= DATA =================
+type Post = {
+  id: number;
+  title: string;
+  summary: string;
+  content: string;
+  author: string;
+  tags: string[];
+  views: number;
+  status: "draft" | "published";
+  image: string;
 };
 
-export default function IndexPage() {
-  const [data, setData] = useState<any[]>([
-    {
-      id: "1",
-      name: "ReactJS",
-      teacher: "Nguyễn Văn A",
-      students: 25,
-      status: "OPEN",
-    },
-    {
-      id: "2",
-      name: "NodeJS",
-      teacher: "Trần Thị B",
-      students: 15,
-      status: "PAUSED",
-    },
-    {
-      id: "3",
-      name: "Java Spring",
-      teacher: "Lê Văn C",
-      students: 30,
-      status: "CLOSED",
-    },
-    {
-      id: "4",
-      name: "UI/UX Design",
-      teacher: "Phạm Thị D",
-      students: 12,
-      status: "OPEN",
-    },
-    {
-      id: "5",
-      name: "Python AI",
-      teacher: "Hoàng Văn E",
-      students: 40,
-      status: "OPEN",
-    },
-  ]);
+const initialData: Post[] = [
+  {
+    id: 1,
+    title: "Học React cơ bản",
+    summary: "Giới thiệu React",
+    content: "React là thư viện JS để xây dựng UI...",
+    author: "Đạt",
+    tags: ["react"],
+    views: 10,
+    status: "published",
+    image: "https://picsum.photos/300/200",
+  },
+  {
+    id: 2,
+    title: "Học UmiJS",
+    summary: "Framework mạnh mẽ",
+    content: "UmiJS giúp quản lý routing...",
+    author: "Đạt",
+    tags: ["umi"],
+    views: 5,
+    status: "draft",
+    image: "https://picsum.photos/300/201",
+  },
+];
 
+export default function TH07() {
+  const [posts, setPosts] = useState<Post[]>(initialData);
+  const [page, setPage] = useState("home");
+  const [selected, setSelected] = useState<Post | null>(null);
   const [search, setSearch] = useState("");
-  const [filterTeacher, setFilterTeacher] = useState("");
-  const [filterStatus, setFilterStatus] = useState("");
 
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState<any>(null);
-  const [form] = Form.useForm();
-
-  const filteredData = data
-    .filter((item) =>
-      item.name.toLowerCase().includes(search.toLowerCase())
-    )
-    .filter((item) =>
-      filterTeacher ? item.teacher === filterTeacher : true
-    )
-    .filter((item) =>
-      filterStatus ? item.status === filterStatus : true
+  // ================= HOME =================
+  const renderHome = () => {
+    const filtered = posts.filter((p) =>
+      p.title.toLowerCase().includes(search.toLowerCase())
     );
 
-  const handleSubmit = (values: any) => {
-    const isDuplicate = data.some(
-      (item) =>
-        item.name === values.name && item.id !== editing?.id
-    );
+    return (
+      <>
+        <Title level={3}> Danh sách bài viết</Title>
 
-    if (isDuplicate) {
-      message.error("Tên khóa học bị trùng!");
-      return;
-    }
-
-    if (editing) {
-      setData(
-        data.map((item) =>
-          item.id === editing.id ? { ...item, ...values } : item
-        )
-      );
-      message.success("Cập nhật thành công");
-    } else {
-      setData([
-        ...data,
-        { ...values, id: Date.now().toString() },
-      ]);
-      message.success("Thêm thành công");
-    }
-
-    setOpen(false);
-    form.resetFields();
-    setEditing(null);
-  };
-
-  const handleDelete = (record: any) => {
-    if (record.students > 0) {
-      message.error("Không thể xóa khóa học đã có học viên!");
-      return;
-    }
-
-    Modal.confirm({
-      title: "Xác nhận xóa?",
-      onOk: () => {
-        setData(data.filter((item) => item.id !== record.id));
-        message.success("Đã xóa");
-      },
-    });
-  };
-
-  const columns = [
-    { title: "ID", dataIndex: "id" },
-    {
-      title: "Tên khóa học",
-      dataIndex: "name",
-      render: (text: string) => <b>{text}</b>,
-    },
-    {
-      title: "Giảng viên",
-      dataIndex: "teacher",
-      render: (text: string) => (
-        <Space>
-          <Avatar>{text.charAt(0)}</Avatar>
-          {text}
-        </Space>
-      ),
-    },
-    {
-      title: "Số học viên",
-      dataIndex: "students",
-      sorter: (a: any, b: any) => a.students - b.students,
-    },
-    {
-      title: "Trạng thái",
-      dataIndex: "status",
-      render: (val: string) => (
-        <Tag color={statusMap[val].color}>
-          {statusMap[val].text}
-        </Tag>
-      ),
-    },
-    {
-      title: "Hành động",
-      render: (_: any, record: any) => (
-        <Space>
-          <Button
-            type="primary"
-            onClick={() => {
-              setEditing(record);
-              setOpen(true);
-              form.setFieldsValue(record);
-            }}
-          >
-            Sửa
-          </Button>
-          <Button danger onClick={() => handleDelete(record)}>
-            Xóa
-          </Button>
-        </Space>
-      ),
-    },
-  ];
-
-  return (
-    <Card title="🎓 QUẢN LÝ KHÓA HỌC ONLINE">
-      <Space style={{ marginBottom: 16 }} wrap>
         <Input
-          placeholder="Tìm kiếm"
+          placeholder="🔍 Tìm kiếm bài viết..."
+          style={{ marginBottom: 20 }}
           onChange={(e) => setSearch(e.target.value)}
-          style={{ width: 200 }}
         />
 
-        <Select
-          placeholder="Giảng viên"
-          onChange={setFilterTeacher}
-          allowClear
-          style={{ width: 160 }}
-        >
-          {teachers.map((t) => (
-            <Option key={t}>{t}</Option>
+        <Row gutter={[16, 16]}>
+          {filtered.map((post) => (
+            <Col xs={24} sm={12} md={8} key={post.id}>
+              <Card
+                hoverable
+                cover={<img src={post.image} />}
+                onClick={() => {
+                  setSelected(post);
+                  setPage("detail");
+                }}
+              >
+                <Title level={5}>{post.title}</Title>
+                <Text>{post.summary}</Text>
+
+                <div style={{ marginTop: 10 }}>
+                  {post.tags.map((t) => (
+                    <Tag color="blue" key={t}>
+                      {t}
+                    </Tag>
+                  ))}
+                </div>
+
+                <Text type="secondary">👁 {post.views} lượt xem</Text>
+              </Card>
+            </Col>
           ))}
-        </Select>
+        </Row>
+      </>
+    );
+  };
 
-        <Select
-          placeholder="Trạng thái"
-          onChange={setFilterStatus}
-          allowClear
-          style={{ width: 160 }}
-        >
-          <Option value="OPEN">Đang mở</Option>
-          <Option value="CLOSED">Đã kết thúc</Option>
-          <Option value="PAUSED">Tạm dừng</Option>
-        </Select>
+  // ================= DETAIL =================
+  const renderDetail = () => {
+    if (!selected) return null;
 
-        <Button
-          onClick={() => {
-            setSearch("");
-            setFilterTeacher("");
-            setFilterStatus("");
-          }}
-        >
-          Reset
+    return (
+      <div>
+        <Button onClick={() => setPage("home")}>
+          ⬅ Quay lại
         </Button>
+
+        <Title>{selected.title}</Title>
+        <Text type="secondary">Tác giả: {selected.author}</Text>
+
+        <p style={{ marginTop: 20 }}>{selected.content}</p>
+
+        <div>
+          {selected.tags.map((t) => (
+            <Tag key={t}>{t}</Tag>
+          ))}
+        </div>
+
+        <Text>👁 {selected.views + 1} lượt xem</Text>
+      </div>
+    );
+  };
+
+  // ================= ADMIN =================
+  const renderAdmin = () => {
+    const columns = [
+      { title: "Tiêu đề", dataIndex: "title" },
+      { title: "Trạng thái", dataIndex: "status" },
+      { title: "Views", dataIndex: "views" },
+      {
+        title: "Hành động",
+        render: (_: any, record: Post) => (
+          <Space>
+            <Button
+              danger
+              onClick={() =>
+                setPosts(posts.filter((p) => p.id !== record.id))
+              }
+            >
+              Xóa
+            </Button>
+          </Space>
+        ),
+      },
+    ];
+
+    return (
+      <>
+        <Title level={3}>Quản lý bài viết</Title>
 
         <Button
           type="primary"
-          onClick={() => {
-            setOpen(true);
-            setEditing(null);
-          }}
+          style={{ marginBottom: 20 }}
+          onClick={() =>
+            setPosts([
+              ...posts,
+              {
+                id: Date.now(),
+                title: "Bài mới",
+                summary: "Mô tả...",
+                content: "Nội dung...",
+                author: "Admin",
+                tags: ["react"],
+                views: 0,
+                status: "draft",
+                image: "https://picsum.photos/300/202",
+              },
+            ])
+          }
         >
-          + Thêm khóa học
+          ➕ Thêm bài viết
         </Button>
-      </Space>
 
-      <Table
-        dataSource={filteredData}
-        columns={columns}
-        rowKey="id"
-      />
+        <Table columns={columns} dataSource={posts} rowKey="id" />
+      </>
+    );
+  };
 
-      <Modal
-        visible={open}
-        onCancel={() => setOpen(false)}
-        onOk={() => form.submit()}
-        title={editing ? "Sửa khóa học" : "Thêm khóa học"}
-      >
-        <Form form={form} onFinish={handleSubmit} layout="vertical">
-          <Form.Item
-            name="name"
-            label="Tên khóa học"
-            rules={[{ required: true }]}
-          >
-            <Input />
-          </Form.Item>
+  // ================= ABOUT =================
+  const renderAbout = () => {
+    return (
+      <div>
+        <Title> Giới thiệu</Title>
+        <p>Tác giả: Nguyễn Đạt</p>
+        <p>Kỹ năng: React, UmiJS</p>
+        <p>Project TH07 - Blog cá nhân</p>
+      </div>
+    );
+  };
 
-          <Form.Item
-            name="teacher"
-            label="Giảng viên"
-            rules={[{ required: true }]}
-          >
-            <Select>
-              {teachers.map((t) => (
-                <Option key={t}>{t}</Option>
-              ))}
-            </Select>
-          </Form.Item>
+  return (
+    <Layout>
+      {/* HEADER */}
+      <Header>
+        <Menu
+          theme="dark"
+          mode="horizontal"
+          selectedKeys={[page]}
+          onClick={(e) => setPage(e.key)}
+          items={[
+            { key: "home", label: "Trang chủ" },
+            { key: "admin", label: "Quản lý" },
+            { key: "about", label: "Giới thiệu" },
+          ]}
+        />
+      </Header>
 
-          <Form.Item
-            name="students"
-            label="Số học viên"
-            rules={[{ required: true }]}
-          >
-            <InputNumber min={0} style={{ width: "100%" }} />
-          </Form.Item>
-
-          <Form.Item name="status" label="Trạng thái" rules={[{ required: true }]}>
-            <Select>
-              <Option value="OPEN">Đang mở</Option>
-              <Option value="CLOSED">Đã kết thúc</Option>
-              <Option value="PAUSED">Tạm dừng</Option>
-            </Select>
-          </Form.Item>
-        </Form>
-      </Modal>
-    </Card>
+      {/* CONTENT */}
+      <Content style={{ padding: 30 }}>
+        {page === "home" && renderHome()}
+        {page === "detail" && renderDetail()}
+        {page === "admin" && renderAdmin()}
+        {page === "about" && renderAbout()}
+      </Content>
+    </Layout>
   );
 }
