@@ -7,9 +7,9 @@
     "build": "umi build"
   },
   "dependencies": {
-    "antd": "^5.0.0",
+    "@ant-design/plots": "^1.2.0",
     "@ant-design/pro-components": "^2.0.0",
-    "@ant-design/plots": "^2.0.0",
+    "antd": "^5.0.0",
     "react": "18.2.0",
     "react-dom": "18.2.0",
     "umi": "^4.0.0"

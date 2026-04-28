@@ -59,6 +59,11 @@
 	  name: 'TH07',
 	  component: './TH07',
 	},
+	{
+		path: '/TH08',
+		name: 'TH08',
+		component: './TH08',
+	  },
   
 	// TRANG MẶC ĐỊNH
 	{
