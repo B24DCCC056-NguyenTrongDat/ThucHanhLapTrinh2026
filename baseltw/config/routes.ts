@@ -60,10 +60,17 @@
 	  component: './TH07',
 	},
 	{
-		path: '/TH08',
-		name: 'TH08',
-		component: './TH08',
-	  },
+	  path: '/TH08',
+	  name: 'TH08',
+	  component: './TH08',
+	},
+  
+	// ✅ TH09 (mới thêm)
+	{
+	  path: '/TH09',
+	  name: 'TH09',
+	  component: './TH09',
+	},
   
 	// TRANG MẶC ĐỊNH
 	{
